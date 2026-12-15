@@ -1,0 +1,1 @@
+<form action="/accounts/logout/" method="post">{% csrf_token %}{% if me %}<input type="hidden" name="workspace_id" value="{{ me.org_id }}">{% endif %}<button class="exit">{% include "ui/icon.html" with icon="log-out" %} Sign out</button></form>

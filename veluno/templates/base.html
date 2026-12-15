@@ -1,0 +1,13 @@
+{% load static %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ title|default:"Sign in" }} · Veluno</title>
+<link rel="stylesheet" href="{% static 'tokens.css' %}"><link rel="stylesheet" href="{% static 'ui.css' %}"><link rel="stylesheet" href="{% static 'workspace.css' %}"><script defer src="{% static 'ui.js' %}"></script></head>
+<body><a class="skip" href="#main">Skip to content</a>
+{% if me %}<div class="top">
+<button type="button" aria-controls="panel" aria-expanded="false" id="toggle" aria-label="Toggle menu">{% include 'ui/icon.html' with icon='menu' %}</button>
+<div class="logo">{% include 'ui/brand.html' %}</div>{% include 'ui/org.html' %}
+<form action="/search/" role="search" class="find">{% include 'ui/icon.html' with icon='search' %}<input type="search" id="global" name="q" placeholder="Search workspace…" aria-label="Search workspace" value="{% if area == 'search' %}{{ query }}{% endif %}"><kbd>Ctrl K</kbd></form>
+<details class="pop alerts"><summary aria-label="Notifications, {{ pending|length }} pending">{% include 'ui/icon.html' with icon='bell' %}{% if pending %}<b>{{ pending|length }}</b>{% endif %}</summary><div class="fly"><strong>Notifications</strong><a href="/leave/">{{ pending|length }} pending leave request{{ pending|length|pluralize }}</a><a href="/payroll/?slips=1">My published payslips</a></div></details>
+<details class="pop account"><summary aria-label="Account menu">{% include 'ui/identity.html' %}</summary><div class="fly"><a href="/people/{{ me.pk }}/">My profile</a><details><summary>Help</summary><p>Use Leave to request time off. Published slips appear in My Payslips. For changes, contact your HR team.</p></details>{% include 'ui/logout.html' %}</div></details></div>
+<div class="layout"><aside id="panel">{% include 'ui/nav.html' %}<div class="foot"><a href="/people/{{ me.pk }}/">{% include 'ui/identity.html' %}</a>{% include 'ui/logout.html' %}</div></aside>
+{% endif %}
+<main id="main" tabindex="-1">{% include 'ui/messages.html' %}{% if me %}{% include 'ui/header.html' %}{% endif %}{% block content %}{% endblock %}</main>{% if me %}</div>{% endif %}</body></html>

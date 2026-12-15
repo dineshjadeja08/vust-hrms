@@ -1,0 +1,1 @@
+{% for run in runs %}<p><a href="/payroll/{{ run.pk }}/">{{ run.period }} · {{ run.final|yesno:"Finalized,Review" }}</a></p>{% empty %}<p>No matching runs. Check the salary import with payroll.</p>{% endfor %}

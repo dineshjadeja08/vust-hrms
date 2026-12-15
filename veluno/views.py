@@ -1,0 +1,432 @@
+from . import dashboard
+from .workflows import dispatch, attendance
+from .models import Holiday, Document, Applicant, SecondFactor
+from .policy import jobs_for, allowance, notify
+from .access import challenge
+from datetime import timedelta
+from django.contrib import messages
+from django.contrib.auth import login
+from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.decorators import login_required
+from django.core import signing
+from django.core.mail import send_mail
+from django.core.validators import validate_email
+from django.core.exceptions import ValidationError
+from django.http import Http404, HttpResponse, JsonResponse
+from django.shortcuts import render, redirect, get_object_or_404
+from django.utils import timezone as tz
+from django.views.decorators.cache import never_cache
+from django.db.models import Q
+from .models import Organization, Member, Leave, Run, Line, Punch, Invite, Event
+from .policy import (
+    HR,
+    PAY,
+    identity,
+    people,
+    require,
+    slips,
+    log,
+    export_job,
+    transaction,
+)
+from .forms import Signup, Setup, Request
+
+
+@transaction.atomic
+def signup(r):
+    token = r.GET.get("invite")
+    invite = None
+    if token:
+        try:
+            pk = signing.loads(token, salt="invite", max_age=604800)
+        except signing.BadSignature:
+            raise Http404
+        invite = get_object_or_404(
+            Invite.objects.select_for_update(),
+            pk=pk,
+            accepted=False,
+            org__state__in=["trial", "active"],
+        )
+    form = (UserCreationForm if invite else Signup)(r.POST or None)
+    if r.method == "POST" and form.is_valid():
+        if invite:
+            org = Organization.objects.select_for_update().get(pk=invite.org_id)
+            require(
+                org.member_set.count() < org.seats
+                and (not org.expires or org.expires >= tz.localdate())
+            )
+            invite.accepted = True
+            invite.save()
+        else:
+            org = Organization.objects.create(
+                name=form.cleaned_data["company"],
+                expires=tz.localdate() + timedelta(days=14),
+                export_enabled=True,
+            )
+        user = form.save(commit=False)
+        user.email = invite.email if invite else form.cleaned_data["email"]
+        user.save()
+        me = Member.objects.create(
+            org=org, user=user, role="Employee" if invite else "Owner"
+        )
+        log(me, "Joined organization")
+        login(r, user)
+        r.session["org"] = org.pk
+        return redirect("/" if invite else "/settings/")
+    return render(
+        r,
+        "login.html",
+        dict(
+            form=form, title=f"Join {invite.org}" if invite else "Create your workspace"
+        ),
+    )
+
+
+@never_cache
+@login_required
+@transaction.atomic
+def workspace(r, area="home", key=None):
+    memberships = Member.objects.filter(user=r.user, status="Active").select_related(
+        "org"
+    )
+    post = r.method == "POST"
+    if area == "switch":
+        require(post)
+        choice = get_object_or_404(memberships, pk=r.POST.get("membership"))
+        r.session["org"] = choice.org_id
+        return redirect("/")
+    selected = (
+        memberships.filter(org_id=r.session["org"]).first()
+        if r.session.get("org")
+        else memberships.first()
+    )
+    if (
+        not selected
+        or (selected.org.expires and selected.org.expires < tz.localdate())
+        or selected.org.state not in ("active", "trial")
+    ):
+        return render(r, "blocked.html", locals(), status=403)
+    me = identity(r.user.pk, selected.org_id)
+    org = me.org
+    if post and "workspace_id" in r.POST:
+        require(r.POST["workspace_id"] == str(org.pk))
+    if r.session.get("org") != org.pk:
+        r.session["org"] = org.pk
+    hr = me.role in HR
+    pay = me.role in PAY
+    lead = hr or me.role == "Manager"
+    nav = ["Home", "People", "Time", "Leave", "Payroll"] + (
+        ["Hiring", "Reports", "Settings"] if hr else []
+    )
+    today = tz.localdate()
+    jobs = jobs_for(me)
+    if not hr and (jobs.exists() or me.recruiting == "Recruiter"):
+        nav.append("Hiring")
+    holidays = Holiday.objects.filter(org=org, day__gte=today).order_by("day")
+    entitlement = allowance(me, today)
+    team = people(me)
+    own = Leave.objects.filter(person=me)
+    queue = Leave.objects.filter(person__in=team.exclude(pk=me.pk)) if lead else own
+    pending = queue.filter(state="Pending", end__gte=today)
+    if org.manager_first and lead:
+        pending = pending.filter(Q(person__manager=me) | Q(person__manager=None))
+    if area == "cancel":
+        require(post)
+        request = get_object_or_404(own.select_for_update(), pk=key, state="Pending")
+        request.state = "Cancelled"
+        request.save()
+        log(me, f"Cancelled leave #{key}")
+        return redirect("/leave/")
+    if area == "enroll":
+        require(post and me.user.email)
+        return challenge(r, r.user, True)
+    balance = entitlement - sum(
+        x.days
+        for x in own.filter(start__year=today.year, state__in=["Approved", "Pending"])
+    )
+    documents = slips(me).order_by("-run__period")
+    runs = (
+        Run.objects.filter(org=org).order_by("-period") if pay else Run.objects.none()
+    )
+    punch = Punch.objects.filter(person=me, day=today).first()
+    title = area.capitalize()
+    menu, active_nav = dashboard.navigation(locals())
+    extra = {}
+    if area == "home":
+        title = (
+            "Executive Overview" if hr else "Team Overview" if lead else "My Workday"
+        )
+        if lead:
+            extra = dashboard.overview(locals())
+    elif area == "teams":
+        require(lead)
+        groups = dashboard.departments(list(dashboard.roster(team, today)))
+    elif area == "search":
+        extra = dashboard.search(locals())
+    elif area == "people":
+        if key:
+            person = get_object_or_404(team, pk=key)
+            title = str(person)
+            history = Leave.objects.filter(person=person).order_by("-start")
+            punches = Punch.objects.filter(person=person).order_by("-day")[:10]
+            events = (
+                Event.objects.filter(actor=person).order_by("-created")[:10]
+                if hr or person == me
+                else []
+            )
+            files = (
+                Document.objects.filter(owner__org=org, person=person)
+                if hr or person == me
+                else []
+            )
+            enrolled = SecondFactor.objects.filter(user=me.user).exists()
+            area = "profile"
+        else:
+            title = "Contractors" if active_nav == "contractors" else "People Directory"
+            query = r.GET.get("q", "").strip()
+            rows = team.filter(joined__gt=today) if r.GET.get("upcoming") else team
+            if r.GET.get("current"):
+                rows = dashboard.roster(rows, today)
+            if r.GET.get("unassigned"):
+                rows = rows.filter(department="")
+            for word in query.split()[:6]:
+                rows = rows.filter(
+                    Q(user__first_name__icontains=word)
+                    | Q(user__last_name__icontains=word)
+                    | Q(title__icontains=word)
+                    | Q(user__username__icontains=word)
+                )
+            filters = []
+            for field in ["department", "location", "employment", "status"]:
+                chosen = r.GET.get(field)
+                filters.append(
+                    (
+                        field,
+                        team.exclude(**{field: ""})
+                        .values_list(field, flat=True)
+                        .distinct(),
+                        chosen,
+                    )
+                )
+                if chosen:
+                    rows = rows.filter(**{field: chosen})
+            rows = rows.order_by("user__first_name", "pk")
+    elif area == "time":
+        if post:
+            Member.objects.select_for_update().get(pk=me.pk, org=org)
+            now = tz.now()
+            if r.POST.get("action") == "start":
+                Punch.objects.get_or_create(
+                    person=me, day=today, defaults={"arrival": now}
+                )
+            elif r.POST.get("action") == "stop":
+                Punch.objects.filter(person=me, day=today, departure=None).update(
+                    departure=now
+                )
+            return redirect("/time/")
+        register = Punch.objects.filter(person__in=team).order_by("-day")
+        if r.GET.get("open"):
+            register = register.filter(day=today, departure=None)
+        if punch:
+            minutes = int(
+                ((punch.departure or tz.now()) - punch.arrival).total_seconds() / 60
+            )
+            elapsed = f"{minutes//60} h {minutes%60} min"
+    elif area == "leave":
+        if key:
+            require(post and lead)
+            item = get_object_or_404(pending.select_for_update(), pk=key)
+            state = r.POST.get("state")
+            require(state in ["Approved", "Rejected"])
+            item.state = state
+            item.save()
+            notify(
+                item.person,
+                "Leave decision",
+                f"Your leave request was {state.lower()}.",
+            )
+            log(me, f"{state} leave #{key}")
+            messages.success(r, "Decision saved.")
+            return redirect("/leave/")
+        form = Request(r.POST or None, org=org)
+        if post and form.is_valid():
+            Member.objects.select_for_update().get(org=org, pk=me.pk)
+            item = form.save(commit=False)
+            item.category = form.cleaned_data.get("category") or "Annual"
+            a, b = item.start, item.end
+            active = own.filter(state__in=["Pending", "Approved"])
+            remaining = entitlement - sum(
+                x.days for x in active.filter(start__year=today.year)
+            )
+            if a < today or b.year != today.year:
+                form.add_error(
+                    None, "Choose dates from today through 31 December this year."
+                )
+            elif item.days > remaining:
+                form.add_error(None, "This request exceeds your available days.")
+            elif active.filter(start__lte=b, end__gte=a).exists():
+                form.add_error(None, "You already have a request for these dates.")
+            else:
+                item.person = me
+                item.save()
+                for recipient in (
+                    Member.objects.filter(org=org, status="Active")
+                    .filter(Q(pk=me.manager_id) | Q(role__in=HR))
+                    .exclude(pk=me.pk)
+                ):
+                    if (
+                        not org.manager_first
+                        or not me.manager_id
+                        or recipient.pk == me.manager_id
+                    ):
+                        notify(
+                            recipient,
+                            "Leave request",
+                            "A request is waiting for review.",
+                        )
+                log(me, f"Requested leave #{item.pk}")
+                messages.success(r, "Leave submitted for approval.")
+                return redirect("/leave/")
+        approvals = list(pending) if lead else []
+        for item in approvals:
+            item.conflict = queue.filter(
+                state="Approved", start__lte=item.end, end__gte=item.start
+            ).exists()
+        calendar = queue.filter(state="Approved", end__gte=today).order_by("start")
+    elif area == "payroll":
+        title = "My Payslips" if active_nav == "slips" else "Payroll Runs"
+        if key:
+            require(pay)
+            run = get_object_or_404(runs.select_for_update(), pk=key)
+            title = "Pay review · " + run.period
+            lines = list(
+                Line.objects.filter(run=run, person__org=org).select_related(
+                    "person__user"
+                )
+            )
+            issues = [x for x in lines if x.problem]
+            missing = Member.objects.filter(org=org, status="Active").exclude(
+                pk__in=[x.person_id for x in lines]
+            )
+            blocked = (
+                not lines
+                or issues
+                or missing.exists()
+                or len(lines) != run.line_set.count()
+            )
+            totals = [
+                (f.capitalize(), sum(getattr(x, f) for x in lines))
+                for f in ["gross", "deductions", "employer", "net"]
+            ]
+            snapshot = signing.Signer(salt="review").signature(
+                str(
+                    (
+                        me.pk,
+                        org.pk,
+                        run.pk,
+                        run.period,
+                        sorted(
+                            (
+                                x.pk,
+                                x.person_id,
+                                str(x.gross),
+                                str(x.deductions),
+                                str(x.employer),
+                                x.issue,
+                            )
+                            for x in lines
+                        ),
+                    )
+                )
+            )
+            if not post and not blocked:
+                r.session[f"review-{run.pk}"] = snapshot
+            if post:
+                require(
+                    r.session.get(f"review-{run.pk}") == snapshot
+                    and not run.final
+                    and not blocked
+                    and r.POST.get("confirm") == run.period
+                )
+                require(runs.filter(pk=key, final=False).update(final=True) == 1)
+                for line in lines:
+                    notify(
+                        line.person,
+                        "Payslip available",
+                        f"Your {run.period} payslip is ready in Payroll.",
+                    )
+                log(me, "Finalized " + run.period)
+                messages.success(r, "Finalized. Payslips are now available.")
+                return redirect(r.path)
+            if not run.final:
+                log(me, "Opened review " + run.period)
+            audit = Event.objects.filter(
+                actor__org=org, action__endswith=run.period
+            ).order_by("-created")
+            area = "review"
+        elif r.GET.get("open"):
+            runs = runs.filter(final=False)
+    elif area == "slip":
+        line = get_object_or_404(slips(me), pk=key)
+        log(me, f"Downloaded payslip #{key}")
+        return HttpResponse(
+            f"{org} · {me} · {line.run.period}\nINR\nGross {line.gross}\nDeductions {line.deductions}\nEmployer contributions {line.employer}\nNet {line.net}",
+            content_type="text/plain",
+            headers={"Content-Disposition": 'attachment; filename="payslip.txt"'},
+        )
+    elif area == "export":
+        require(post)
+        return JsonResponse(
+            export_job(me.user_id, org.pk),
+            safe=False,
+            headers={"Content-Disposition": 'attachment; filename="people.json"'},
+        )
+    elif area == "settings":
+        require(hr)
+        form = Setup(
+            r.POST or None, instance=org, initial={"department": me.department}
+        )
+        count = team.count()
+        if post and "invite" in r.POST:
+            email = r.POST["invite"]
+            try:
+                validate_email(email)
+            except ValidationError:
+                messages.error(r, "Enter a valid email address.")
+            else:
+                require(count < org.seats)
+                invite = Invite.objects.create(org=org, email=email)
+                url = r.build_absolute_uri(
+                    "/signup/?invite=" + signing.dumps(invite.pk, salt="invite")
+                )
+                send_mail(
+                    "Join " + org.name,
+                    "Create your account within seven days. " + url,
+                    None,
+                    [email],
+                )
+                log(me, "Created employee invitation")
+                messages.success(r, "Invitation created.")
+                return redirect("/settings/")
+        elif post and form.is_valid():
+            if r.POST.get("apply") and r.session.pop("preview", None) == [
+                org.pk,
+                count,
+                form.cleaned_data,
+            ]:
+                form.save()
+                me.department = form.cleaned_data["department"]
+                me.save()
+                log(me, "Updated organization settings")
+                return redirect("/settings/")
+            r.session["preview"] = [org.pk, count, form.cleaned_data]
+            preview = True
+    else:
+        result = dispatch(r, me, area, key)
+        if not isinstance(result, dict):
+            return result
+        return render(r, area + ".html", {**locals(), **result})
+    context = {**locals(), **extra}
+    if area == "time":
+        context.update(attendance(r, me))
+    return render(r, area + ".html", context)

@@ -1,0 +1,7 @@
+@font-face{font-family:Inter;src:url(inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{
+ --brand:#5449e5;--primary:#493ccd;--deep:#352aad;--lavender:#afaaf8;--accent:#e6e4ff;--canvas:#f8f9fb;--paper:#fff;--ink:#161b2a;--muted:#555e6f;--line:#e1e4e9;--edge:#868d9d;--soft:#f2f1ff;--success:#096345;--mint:#d7f8e9;--warning:#80500a;--warm:#fff3ca;--danger:#a12635;--bad:#ffebed;--focus:#244bd0;
+ --series-0:#574de4;--series-1:#5389ee;--series-2:#a55be3;--series-3:#dc5e9e;--series-4:#f2923c;--series-5:#8474e8;
+ --body:Inter,system-ui,sans-serif;--heading:var(--body);--small:clamp(12px,.72vw,14px);--base:clamp(14px,.84vw,16px);--large:clamp(16px,1vw,19px);--display:clamp(25px,1.8vw,34px);
+ --xs:4px;--s:8px;--m:16px;--l:clamp(16px,1.3vw,26px);--xl:clamp(22px,1.85vw,36px);--radius:10px;--pill:999px;--border:1px solid var(--line);--shadow:0 2px 3px #18234306,0 1px 2px #18234304;--ring:3px solid var(--focus);--rail:clamp(225px,15vw,294px);--top:clamp(64px,4vw,78px);--gap:clamp(15px,1.3vw,26px)
+}

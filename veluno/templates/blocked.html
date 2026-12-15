@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<section><h1>Workspace unavailable</h1>{% if selected.role == "Owner" and selected.org.portal %}<a href="{{ selected.org.portal }}">Manage billing</a>{% endif %} Contact the organization owner to restore access or choose another workspace.{% include 'ui/switch.html' %}{% include 'ui/logout.html' %}</section>{% endblock %}

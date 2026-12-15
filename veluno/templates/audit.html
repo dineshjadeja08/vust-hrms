@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<section><a href="/settings/">Return to settings</a>{% for e in events %}<article>{{ e.actor }} · {{ e.created }}<br>{{ e.action }}</article>{% empty %}<p>No activity recorded yet.</p>{% endfor %}</section>{% endblock %}

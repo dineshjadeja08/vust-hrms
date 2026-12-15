@@ -1,0 +1,2 @@
+{% extends 'base.html' %}{% block content %}<div class="auth"><div class="intro">{% include 'ui/brand.html' %}<h1>{{ title|default:"Welcome back" }}</h1><p>Your workday starts here.</p></div><section><form method="post">{% include 'ui/form.html' %}<button>{{ title|default:"Sign in" }}</button></form>
+{% if title %}<a href="/login/">Back to sign in</a>{% else %}<p><a href="/accounts/password_reset/">Forgot password?</a></p><a href="/signup/">Create a workspace</a>{% endif %}</section></div>{% endblock %}

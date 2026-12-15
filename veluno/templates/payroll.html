@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}{% if pay and not request.GET.slips %}<section><a class="button" href="/create/">Start pay run</a><h2>Pay runs</h2>{% include 'ui/runs.html' %}<a href="/payroll/">All periods</a></section>{% endif %}<section><h2>My payslips</h2>{% include 'ui/slips.html' %}</section>{% endblock %}

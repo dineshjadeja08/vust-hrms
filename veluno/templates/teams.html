@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<div class="grid">{% for g in groups %}<a class="card" href="{{ g.url }}">{{ g.label }}<b>{{ g.count }}</b>View people →</a>{% empty %}<section>No active staff. <a href="/people/">View directory</a></section>{% endfor %}</div>{% endblock %}

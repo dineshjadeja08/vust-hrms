@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<section><form method="post">{% include 'ui/form.html' %}{% if form.role %}<label>Type {{ person }} to change their role<input name="confirm"></label>{% endif %}<button>Save employee</button></form></section>{% endblock %}

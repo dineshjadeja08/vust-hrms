@@ -1,0 +1,205 @@
+from django.db import models as m
+from django.contrib.auth.models import User
+
+
+class Organization(m.Model):
+    leave_types = m.CharField(default="Annual, Sick, Personal", max_length=200)
+    plan = m.CharField(max_length=32, default="Starter")
+    expires = m.DateField(null=True)
+    retention = m.PositiveIntegerField(default=30)
+    late_after = m.TimeField(null=True)
+    monthly = m.BooleanField(default=False)
+    manager_first = m.BooleanField(default=False)
+    portal = m.URLField(blank=True)
+    name = m.CharField(max_length=90)
+    source_company = m.CharField(unique=True, max_length=100, null=True)
+    seats = m.PositiveIntegerField(default=10)
+    state = m.CharField(default="trial", max_length=20)
+    export_enabled = m.BooleanField(default=False)
+    allowance = m.PositiveIntegerField(default=18)
+    cycle = m.CharField(max_length=40, blank=True)
+
+    def __str__(self):
+        return self.name
+
+
+class Member(m.Model):
+    joined = m.DateField(null=True, blank=True)
+    recruiting = m.CharField(max_length=20, blank=True)
+    org = m.ForeignKey(Organization, on_delete=m.CASCADE)
+    user = m.ForeignKey(User, on_delete=m.CASCADE)
+    role = m.CharField(
+        max_length=30,
+        choices=[
+            (x, x)
+            for x in ["Owner", "HR Admin", "Payroll Admin", "Manager", "Employee"]
+        ],
+    )
+    source_employee = m.CharField(max_length=100, null=True)
+    manager = m.ForeignKey("self", null=True, on_delete=m.SET_NULL)
+    department = m.CharField(max_length=70, blank=True)
+    location = m.CharField(max_length=70, blank=True)
+    title = m.CharField(max_length=80, blank=True)
+    employment = m.CharField(max_length=30, default="Full time")
+    status = m.CharField(max_length=20, default="Active")
+
+    class Meta:
+        unique_together = (("org", "user"), ("org", "source_employee"))
+        indexes = [m.Index(fields=["org", "department", "status"])]
+
+    def __str__(self):
+        return self.user.get_full_name() or self.user.username
+
+
+class Leave(m.Model):
+    category = m.CharField(max_length=60, default="Annual")
+    imported_days = m.PositiveIntegerField(null=True)
+    person = m.ForeignKey(Member, on_delete=m.CASCADE)
+    start = m.DateField()
+    end = m.DateField()
+    state = m.CharField(max_length=20, default="Pending")
+
+    @property
+    def days(self):
+        return (
+            self.imported_days
+            if self.imported_days is not None
+            else (self.end - self.start).days + 1
+        )
+
+    class Meta:
+        indexes = [m.Index(fields=["person", "state", "start"])]
+
+
+class Punch(m.Model):
+    person = m.ForeignKey(Member, on_delete=m.CASCADE)
+    day = m.DateField()
+    arrival = m.DateTimeField()
+    departure = m.DateTimeField(null=True)
+
+    class Meta:
+        unique_together = ("person", "day")
+
+
+class Run(m.Model):
+    org = m.ForeignKey(Organization, on_delete=m.CASCADE)
+    period = m.CharField(max_length=7)
+    final = m.BooleanField(default=False)
+
+    class Meta:
+        unique_together = ("org", "period")
+
+
+class Line(m.Model):
+    run = m.ForeignKey(Run, on_delete=m.CASCADE)
+    person = m.ForeignKey(Member, on_delete=m.PROTECT)
+    gross = m.DecimalField(max_digits=15, decimal_places=2)
+    deductions = m.DecimalField(max_digits=15, decimal_places=2)
+    employer = m.DecimalField(max_digits=15, decimal_places=2)
+    issue = m.CharField(max_length=200, blank=True)
+
+    @property
+    def net(self):
+        return self.gross - self.deductions
+
+    @property
+    def problem(self):
+        if self.gross <= 0 or self.net < 0 or min(self.deductions, self.employer) < 0:
+            return "Check gross pay and deductions in the salary ledger."
+        return self.issue
+
+    class Meta:
+        unique_together = ("run", "person")
+
+
+class Event(m.Model):
+    actor = m.ForeignKey(Member, on_delete=m.PROTECT)
+    action = m.CharField(max_length=250)
+    created = m.DateTimeField(auto_now_add=True)
+
+
+class Invite(m.Model):
+    org = m.ForeignKey(Organization, on_delete=m.CASCADE)
+    email = m.EmailField()
+    sent = m.DateTimeField(auto_now_add=True)
+    accepted = m.BooleanField(default=False)
+
+
+class Holiday(m.Model):
+    org = m.ForeignKey(Organization, on_delete=m.CASCADE)
+    day = m.DateField()
+    name = m.CharField(max_length=70)
+
+    class Meta:
+        unique_together = ("org", "day")
+
+
+class DayRecord(m.Model):
+    person = m.ForeignKey(Member, on_delete=m.CASCADE)
+    day = m.DateField()
+    status = m.CharField(max_length=32)
+    reason = m.CharField(max_length=250)
+
+    class Meta:
+        unique_together = ("person", "day")
+
+
+class Opening(m.Model):
+    org = m.ForeignKey(Organization, on_delete=m.CASCADE)
+    title = m.CharField(max_length=120)
+    manager = m.ForeignKey(Member, null=True, on_delete=m.SET_NULL, related_name="+")
+    interviewer = m.ForeignKey(
+        Member, null=True, on_delete=m.SET_NULL, related_name="+"
+    )
+    active = m.BooleanField(default=True)
+
+    def __str__(self):
+        return self.title
+
+
+STAGES = ("Applied", "Screening", "Interview", "Offer", "Hired", "Declined")
+
+
+class Applicant(m.Model):
+    job = m.ForeignKey(Opening, on_delete=m.CASCADE)
+    name = m.CharField(max_length=120)
+    email = m.EmailField()
+    stage = m.CharField(max_length=30, default="Applied")
+
+    class Meta:
+        unique_together = ("job", "email")
+        indexes = [m.Index(fields=["job", "stage"])]
+
+
+class Note(m.Model):
+    actor = m.ForeignKey(Member, on_delete=m.PROTECT)
+    candidate = m.ForeignKey(Applicant, on_delete=m.CASCADE)
+    kind = m.CharField(max_length=30)
+    body = m.TextField()
+    created = m.DateTimeField(auto_now_add=True)
+
+
+class Document(m.Model):
+    owner = m.ForeignKey(Member, on_delete=m.CASCADE)
+    person = m.ForeignKey(Member, null=True, on_delete=m.CASCADE, related_name="+")
+    candidate = m.ForeignKey(Applicant, null=True, on_delete=m.CASCADE)
+    title = m.CharField(max_length=100)
+    data = m.BinaryField()
+
+
+class Report(m.Model):
+    owner = m.ForeignKey(Member, on_delete=m.CASCADE)
+    department = m.CharField(max_length=70, blank=True)
+    dataset = m.CharField(max_length=30)
+    daily = m.BooleanField(default=False)
+    last = m.DateField(null=True)
+
+
+class Snapshot(m.Model):
+    report = m.ForeignKey(Report, on_delete=m.CASCADE)
+    created = m.DateField(auto_now_add=True)
+    data = m.JSONField()
+
+
+class SecondFactor(m.Model):
+    user = m.OneToOneField(User, on_delete=m.CASCADE)

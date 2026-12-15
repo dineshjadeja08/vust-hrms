@@ -1,0 +1,5 @@
+Hello {{ person }},
+
+{{ body }}
+
+Sign in to Veluno and select {{ org }} to see the details.

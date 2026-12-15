@@ -13,7 +13,9 @@ class Command(BaseCommand):
         p.add_argument("org", type=int)
         p.add_argument("--confirm", required=True)
         p.add_argument(
-            "--plan", choices=["Starter", "Growth", "Business"], required=True
+            "--plan",
+            choices=["Starter", "Growth", "Professional", "Enterprise", "Business"],
+            required=True,
         )
         p.add_argument(
             "--state",
@@ -35,6 +37,7 @@ class Command(BaseCommand):
             raise CommandError("Trial expiry required")
         for key in ("state", "plan", "portal", "seats"):
             setattr(org, key, o[key])
+        org.suspended_by_operator = org.state == "suspended"
         org.expires = o["until"]
         org.export_enabled = org.plan != "Starter" or org.state == "trial"
         org.save()

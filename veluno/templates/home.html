@@ -1,4 +1,4 @@
-{% extends 'base.html' %}{% block content %}
+{% extends 'base.html' %}{% block content %}{% if not me.onboarded %}<p><a href="/onboarding/">Complete your employee setup →</a></p>{% endif %}<div class="customize {{ me.preferences.order }}">
 {% if hr and not org.cycle %}<section class="setup"><strong>Finish setting up {{ org }}</strong><a class="button" href="/settings/">Continue setup</a></section>{% endif %}
 <div class="metrics">
 {% if lead %}
@@ -35,4 +35,4 @@
 {% for item in upcoming %}<div class="feed">{% include 'ui/icon.html' with icon='calendar-days' %}<div>{{ item.person }}<small>{{ item.start|date:"M j" }} – {{ item.end|date:"M j" }}</small></div><span class="avatar c{{ forloop.counter }}">{{ item.person.user.first_name|first }}{{ item.person.user.last_name|first }}</span></div>{% empty %}No approved time off coming up.{% endfor %}</section>
 {% if hr %}<section><div class="paneltitle"><h2>Recent Activity</h2><a href="/audit/">View all</a></div>{% for e in recent %}<div class="feed">{% include 'ui/icon.html' with icon='history' %}<div>{{ e.action }}<small>{{ e.actor }} · {{ e.created|date:"M j, H:i" }}</small></div></div>{% empty %}Activity will appear after the first update.{% endfor %}</section>{% endif %}
 </div></div>
-{% else %}<div class="grid"><section><h2>My requests</h2>{% for item in own %}<p>{{ item.start }} · {{ item.state }}</p>{% empty %}No requests yet.{% endfor %}<p><a href="/leave/#new">Request time off</a></p></section><section><h2>Upcoming holidays</h2>{% for h in holidays %}<p>{{ h.day }} · {{ h.name }}</p>{% empty %}No holidays scheduled.{% endfor %}</section><section>{% if pay %}<h2>Pay runs</h2>{% include 'ui/runs.html' %}{% else %}<h2>My payslips</h2>{% include 'ui/slips.html' %}{% endif %}</section></div>{% endif %}{% endblock %}
+{% else %}<div class="grid"><section><h2>My requests</h2>{% for item in own %}<p>{{ item.start }} · {{ item.state }}</p>{% empty %}No requests yet.{% endfor %}<p><a href="/leave/#new">Request time off</a></p></section><section><h2>Upcoming holidays</h2>{% for h in holidays %}<p>{{ h.day }} · {{ h.name }}</p>{% empty %}No holidays scheduled.{% endfor %}</section><section>{% if pay %}<h2>Pay runs</h2>{% include 'ui/runs.html' %}{% else %}<h2>My payslips</h2>{% include 'ui/slips.html' %}{% endif %}</section></div>{% endif %}</div>{% endblock %}

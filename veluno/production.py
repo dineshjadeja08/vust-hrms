@@ -23,3 +23,7 @@ SECURE_HSTS_PRELOAD = True
 STATIC_ROOT = "collected"
 if not os.getenv("SMTP_HOST"):
     raise RuntimeError("Configure SMTP_HOST")
+MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
+if os.getenv("VELUNO_TRUST_PROXY") == "1":
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SESSION_COOKIE_AGE = 28800

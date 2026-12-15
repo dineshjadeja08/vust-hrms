@@ -47,6 +47,7 @@ class Command(BaseCommand):
                 org=org,
                 user=user,
                 role=role,
+                onboarded=True,
                 department=dept,
                 joined=today - timedelta(days=395),
                 title=title,
@@ -93,6 +94,7 @@ class Command(BaseCommand):
                 user=user,
                 role="Employee",
                 department=department,
+                onboarded=i < 17,
                 employment=(
                     "Contractor"
                     if i in (1, 6, 8, 14, 17)
@@ -141,6 +143,8 @@ class Command(BaseCommand):
         opening = Opening.objects.create(
             org=org,
             title="Product designer",
+            department="Design",
+            recruiter=hr,
             manager=boss,
             interviewer=Member.objects.get(org=org, user__username="mira"),
         )
@@ -150,6 +154,32 @@ class Command(BaseCommand):
                 name=["Aria Sen", "Leela Kumar", "Ravi Nath", "Tara Iyer"][i],
                 email=f"candidate{i}@example.invalid",
                 stage=stage,
+                applied=today - timedelta(days=i + 1),
+                tags="Design systems",
+                source="Referral",
+            )
+        for i, name in enumerate(
+            [
+                "Neha Menon",
+                "Luca Hill",
+                "Irfan Malik",
+                "Asha Shah",
+                "Mohan Iyer",
+                "Elise Gray",
+                "Liam Cole",
+                "Nora Das",
+            ]
+        ):
+            Applicant.objects.create(
+                job=opening,
+                name=name,
+                applied=today - timedelta(days=i + 2),
+                email=f"sample{i}@example.invalid",
+                stage=["Applied", "Screening", "Assessment", "Interview", "Offer"][
+                    i % 5
+                ],
+                tags=["Research", "Figma", "UX writing", "Remote"][i % 4],
+                source="Careers page",
             )
         Holiday.objects.create(
             org=org, day=today + timedelta(days=12), name="Company holiday"

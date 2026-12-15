@@ -1,14 +1,26 @@
 from django.urls import path, include
 from .access import SignIn, verify
-from . import views as v
+from . import views as v, business
+from django.views.generic import TemplateView
 
 urlpatterns = [
+    path("welcome/", business.landing),
+    path("platform/", business.console),
+    path("billing/<int:org_id>/", business.billing),
+    path("events/razorpay/", business.webhook),
+    path("health/ready/", business.ready),
+    path(
+        "worker.js",
+        TemplateView.as_view(
+            template_name="worker.js", content_type="application/javascript"
+        ),
+    ),
     path("verify/", verify),
     path("accounts/login/", SignIn.as_view()),
     path("login/", SignIn.as_view(), name="login"),
     path("accounts/", include("django.contrib.auth.urls")),
     path("signup/", v.signup),
-    path("", v.workspace),
+    path("", v.home),
     path("<slug:area>/", v.workspace),
     path("<slug:area>/<int:key>/", v.workspace),
 ]

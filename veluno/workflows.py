@@ -46,6 +46,7 @@ def save_doc(r, me, **target):
 
 
 class OpeningForm(forms.Form):
+    department = forms.CharField(max_length=70, required=False)
     title = forms.CharField(max_length=120)
     manager = forms.ModelChoiceField(
         Member.objects.none(), required=False, label="Hiring manager"
@@ -54,6 +55,8 @@ class OpeningForm(forms.Form):
 
 
 class CandidateForm(forms.Form):
+    tags = forms.CharField(max_length=90, required=False, label="Skills or tags")
+    source = forms.CharField(max_length=60, required=False)
     job = forms.ModelChoiceField(Opening.objects.none())
     name = forms.CharField(max_length=120)
     email = forms.EmailField()
@@ -107,7 +110,9 @@ def hiring(r, me, key):
     if action:
         require(recruiter)
         if action == "open" and opening.is_valid():
-            job = Opening.objects.create(org=me.org, **opening.cleaned_data)
+            job = Opening.objects.create(
+                org=me.org, recruiter=me, **opening.cleaned_data
+            )
             log(me, f"Opened job #{job.pk}")
             return redirect(r.path)
         if action == "add" and application.is_valid():
@@ -116,7 +121,7 @@ def hiring(r, me, key):
             if candidates.filter(job=data["job"], email__iexact=data["email"]).exists():
                 application.add_error("email", "Already applied to this role.")
             else:
-                person = Applicant.objects.create(**data)
+                person = Applicant.objects.create(applied=localdate(), **data)
                 save_doc(r, me, candidate=person)
                 log(me, f"Added candidate #{person.pk}")
                 return redirect("/hiring/" + str(person.pk) + "/")
@@ -128,7 +133,27 @@ def hiring(r, me, key):
         )
     if r.GET.get("job"):
         candidates = candidates.filter(job=get(jobs, pk=r.GET["job"]))
+    selected_stage = r.GET.get("stage", "")
+    if selected_stage:
+        candidates = candidates.filter(stage=selected_stage)
+    if r.GET.get("q"):
+        candidates = candidates.filter(name__icontains=r.GET["q"])
+    if r.GET.get("department"):
+        candidates = candidates.filter(job__department=r.GET["department"])
+    recruiters = Member.objects.filter(
+        org=me.org, pk__in=jobs.values("recruiter_id")
+    ).select_related("user")
+    if r.GET.get("recruiter"):
+        candidates = candidates.filter(
+            job__recruiter=get(recruiters, pk=r.GET["recruiter"])
+        )
     return dict(
+        title="Job Openings" if r.GET.get("openings") else "Hiring Pipeline",
+        recruiters=recruiters,
+        stages=STAGES,
+        depts=jobs.exclude(department="")
+        .values_list("department", flat=True)
+        .distinct(),
         recruiter=recruiter,
         opening=opening,
         application=application,
@@ -465,6 +490,15 @@ def dispatch(r, me, area, key):
             if lines.filter(person=row.person).exclude(pk=row.pk).exists():
                 form.add_error("person", "Already included. Select the existing row.")
             else:
+                if row.breakdown and set(form.changed_data).intersection(
+                    {"gross", "deductions", "employer"}
+                ):
+                    form.add_error(
+                        None, "Use the India components form to change itemized pay."
+                    )
+                    return dict(
+                        title="Prepare " + run.period, form=form, lines=lines, run=run
+                    )
                 row.run = run
                 row.save()
                 log(me, f"Updated pay line #{row.pk} for " + run.period)

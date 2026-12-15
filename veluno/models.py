@@ -3,6 +3,9 @@ from django.contrib.auth.models import User
 
 
 class Organization(m.Model):
+    created = m.DateField(null=True)
+    accent = m.CharField(default="Indigo", max_length=16)
+    suspended_by_operator = m.BooleanField(default=False)
     leave_types = m.CharField(default="Annual, Sick, Personal", max_length=200)
     plan = m.CharField(max_length=32, default="Starter")
     expires = m.DateField(null=True)
@@ -24,6 +27,9 @@ class Organization(m.Model):
 
 
 class Member(m.Model):
+    preferences = m.JSONField(default=dict)
+    photo = m.BinaryField(null=True)
+    onboarded = m.BooleanField(default=False)
     joined = m.DateField(null=True, blank=True)
     recruiting = m.CharField(max_length=20, blank=True)
     org = m.ForeignKey(Organization, on_delete=m.CASCADE)
@@ -72,6 +78,8 @@ class Leave(m.Model):
 
 
 class Punch(m.Model):
+    coordinates = m.JSONField(default=dict)
+    source = m.CharField(max_length=20, default="Web")
     person = m.ForeignKey(Member, on_delete=m.CASCADE)
     day = m.DateField()
     arrival = m.DateTimeField()
@@ -91,6 +99,8 @@ class Run(m.Model):
 
 
 class Line(m.Model):
+    breakdown = m.JSONField(default=dict)
+    snapshot = m.JSONField(default=dict)
     run = m.ForeignKey(Run, on_delete=m.CASCADE)
     person = m.ForeignKey(Member, on_delete=m.PROTECT)
     gross = m.DecimalField(max_digits=15, decimal_places=2)
@@ -119,6 +129,7 @@ class Event(m.Model):
 
 
 class Invite(m.Model):
+    target = m.ForeignKey(Member, on_delete=m.CASCADE, null=True)
     org = m.ForeignKey(Organization, on_delete=m.CASCADE)
     email = m.EmailField()
     sent = m.DateTimeField(auto_now_add=True)
@@ -145,6 +156,8 @@ class DayRecord(m.Model):
 
 
 class Opening(m.Model):
+    department = m.CharField(max_length=70, blank=True)
+    recruiter = m.ForeignKey(Member, on_delete=m.SET_NULL, null=True, related_name="+")
     org = m.ForeignKey(Organization, on_delete=m.CASCADE)
     title = m.CharField(max_length=120)
     manager = m.ForeignKey(Member, null=True, on_delete=m.SET_NULL, related_name="+")
@@ -157,10 +170,21 @@ class Opening(m.Model):
         return self.title
 
 
-STAGES = ("Applied", "Screening", "Interview", "Offer", "Hired", "Declined")
+STAGES = (
+    "Applied",
+    "Screening",
+    "Assessment",
+    "Interview",
+    "Offer",
+    "Hired",
+    "Declined",
+)
 
 
 class Applicant(m.Model):
+    applied = m.DateField(null=True)
+    tags = m.CharField(max_length=90, blank=True)
+    source = m.CharField(max_length=60, blank=True)
     job = m.ForeignKey(Opening, on_delete=m.CASCADE)
     name = m.CharField(max_length=120)
     email = m.EmailField()
@@ -203,3 +227,86 @@ class Snapshot(m.Model):
 
 class SecondFactor(m.Model):
     user = m.OneToOneField(User, on_delete=m.CASCADE)
+
+
+class Subscription(m.Model):
+    org = m.ForeignKey(Organization, on_delete=m.PROTECT)
+    external = m.CharField(max_length=100, unique=True)
+    plan = m.CharField(max_length=32)
+    annual = m.BooleanField(default=False)
+    state = m.CharField(max_length=30, default="created")
+    url = m.URLField()
+    changed = m.BigIntegerField(default=0)
+    paid_until = m.DateField(null=True)
+
+    class Meta:
+        indexes = [m.Index(fields=["org", "state"])]
+
+
+class Payment(m.Model):
+    subscription = m.ForeignKey(Subscription, on_delete=m.PROTECT)
+    external = m.CharField(max_length=100, unique=True)
+    paise = m.PositiveBigIntegerField()
+    received = m.DateTimeField(auto_now_add=True)
+
+
+class Hook(m.Model):
+    event = m.CharField(max_length=150, unique=True)
+    created = m.DateTimeField(auto_now_add=True)
+
+
+class Ticket(m.Model):
+    author = m.ForeignKey(Member, on_delete=m.PROTECT)
+    subject = m.CharField(max_length=120)
+    body = m.TextField()
+    response = m.TextField(blank=True)
+    closed = m.BooleanField(default=False)
+    created = m.DateTimeField(auto_now_add=True)
+
+
+class Activity(m.Model):
+    operator = m.ForeignKey(User, on_delete=m.PROTECT)
+    org = m.ForeignKey(Organization, on_delete=m.PROTECT)
+    action = m.CharField(max_length=200)
+    created = m.DateTimeField(auto_now_add=True)
+
+
+class Notice(m.Model):
+    person = m.ForeignKey(Member, on_delete=m.CASCADE)
+    title = m.CharField(max_length=120)
+    body = m.TextField()
+    seen = m.BooleanField(default=False)
+    created = m.DateTimeField(auto_now_add=True)
+    delivery = m.CharField(max_length=20, default="off")
+
+    class Meta:
+        indexes = [m.Index(fields=["person", "seen", "created"])]
+
+
+class Shift(m.Model):
+    person = m.ForeignKey(Member, on_delete=m.CASCADE)
+    day = m.DateField()
+    start = m.TimeField()
+    end = m.TimeField()
+
+    class Meta:
+        unique_together = ("person", "day")
+
+
+class Expense(m.Model):
+    person = m.ForeignKey(Member, on_delete=m.PROTECT)
+    amount = m.DecimalField(max_digits=12, decimal_places=2)
+    purpose = m.CharField(max_length=150)
+    day = m.DateField()
+    state = m.CharField(default="Pending", max_length=20)
+    decided_by = m.ForeignKey(Member, on_delete=m.PROTECT, null=True, related_name="+")
+
+
+class Goal(m.Model):
+    person = m.ForeignKey(Member, on_delete=m.CASCADE)
+    objective = m.CharField(max_length=160)
+    result = m.CharField(max_length=160)
+    progress = m.PositiveSmallIntegerField(default=0)
+    due = m.DateField()
+    review = m.TextField(blank=True)
+    reviewer = m.ForeignKey(Member, on_delete=m.PROTECT, null=True, related_name="+")

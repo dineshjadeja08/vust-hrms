@@ -1,5 +1,6 @@
 document.querySelector('#open')?.addEventListener('click',()=>document.querySelector('dialog').showModal());
 document.addEventListener('submit',e=>{
+ if(e.submitter?.name==='csv'||e.submitter?.formMethod==='dialog')return;
  if(e.target.method!=='dialog' && (!/^\/(export|reports\/\d+)\//.test(e.target.getAttribute('action')||'') || e.submitter?.name==='stop')) document.querySelector('#progress').textContent='Working…';
 });
 window.addEventListener('pageshow',()=>document.querySelector('#progress').textContent='');

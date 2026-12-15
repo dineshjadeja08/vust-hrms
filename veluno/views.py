@@ -1,3 +1,6 @@
+from . import registers
+from . import operations, india, business
+from .models import Notice
 from . import dashboard
 from .workflows import dispatch, attendance
 from .models import Holiday, Document, Applicant, SecondFactor
@@ -52,23 +55,51 @@ def signup(r):
         if invite:
             org = Organization.objects.select_for_update().get(pk=invite.org_id)
             require(
-                org.member_set.count() < org.seats
+                org.state in ("active", "trial")
                 and (not org.expires or org.expires >= tz.localdate())
             )
+            if invite.target_id:
+                target = get_object_or_404(
+                    Member.objects.select_for_update(),
+                    pk=invite.target_id,
+                    org=org,
+                    user__is_active=False,
+                    user__email__iexact=invite.email,
+                    role="Employee",
+                    source_employee__startswith="xlsx-",
+                    status="Active",
+                )
+            else:
+                require(
+                    org.member_set.count() < org.seats
+                    and not org.member_set.filter(
+                        user__email__iexact=invite.email
+                    ).exists()
+                )
             invite.accepted = True
             invite.save()
         else:
             org = Organization.objects.create(
                 name=form.cleaned_data["company"],
+                created=tz.localdate(),
+                seats=20,
                 expires=tz.localdate() + timedelta(days=14),
                 export_enabled=True,
             )
         user = form.save(commit=False)
         user.email = invite.email if invite else form.cleaned_data["email"]
-        user.save()
-        me = Member.objects.create(
-            org=org, user=user, role="Employee" if invite else "Owner"
-        )
+        if invite and invite.target_id:
+            user.first_name = target.user.first_name
+            user.last_name = target.user.last_name
+            user.save()
+            target.user = user
+            target.save(update_fields=["user"])
+            me = target
+        else:
+            user.save()
+            me = Member.objects.create(
+                org=org, user=user, role="Employee" if invite else "Owner"
+            )
         log(me, "Joined organization")
         login(r, user)
         r.session["org"] = org.pk
@@ -151,6 +182,35 @@ def workspace(r, area="home", key=None):
     punch = Punch.objects.filter(person=me, day=today).first()
     title = area.capitalize()
     menu, active_nav = dashboard.navigation(locals())
+    common = [
+        ("calendar-clock", "Shifts", "shifts"),
+        ("wallet", "Expenses", "expenses"),
+        ("trending-up", "Goals & Reviews", "goals"),
+        ("users", "Org Chart", "structure"),
+        ("calendar-days", "Leave Calendar", "calendar"),
+    ]
+    if lead:
+        common.append(("chart-pie", "Analytics", "analytics"))
+    if hr:
+        common.append(("user-round-plus", "Import People", "imports"))
+    menu.append(
+        (
+            "Team tools",
+            [(icon, label, f"/{slug}/", slug) for icon, label, slug in common],
+        )
+    )
+    menu.append(
+        (
+            "Help & account",
+            [
+                ("circle-help", "HR Assistant", "/assistant/", "assistant"),
+                ("bell", "Notifications", "/notices/", "notices"),
+                ("settings", "Preferences", "/preferences/", "preferences"),
+                ("file-text", "Support", "/support/", "support"),
+            ],
+        )
+    )
+    unread = Notice.objects.filter(person=me, seen=False).count()
     extra = {}
     if area == "home":
         title = (
@@ -197,7 +257,7 @@ def workspace(r, area="home", key=None):
                     | Q(user__username__icontains=word)
                 )
             filters = []
-            for field in ["department", "location", "employment", "status"]:
+            for field in ["department", "location", "employment", "status", "title"]:
                 chosen = r.GET.get(field)
                 filters.append(
                     (
@@ -210,14 +270,21 @@ def workspace(r, area="home", key=None):
                 )
                 if chosen:
                     rows = rows.filter(**{field: chosen})
-            rows = rows.order_by("user__first_name", "pk")
+            extra = registers.directory(r, me, team, rows)
+            if not isinstance(extra, dict):
+                return extra
     elif area == "time":
         if post:
             Member.objects.select_for_update().get(pk=me.pk, org=org)
             now = tz.now()
             if r.POST.get("action") == "start":
                 Punch.objects.get_or_create(
-                    person=me, day=today, defaults={"arrival": now}
+                    person=me,
+                    day=today,
+                    defaults={
+                        "arrival": now,
+                        "coordinates": operations.location(r.POST),
+                    },
                 )
             elif r.POST.get("action") == "stop":
                 Punch.objects.filter(person=me, day=today, departure=None).update(
@@ -333,6 +400,7 @@ def workspace(r, area="home", key=None):
                                 str(x.deductions),
                                 str(x.employer),
                                 x.issue,
+                                str(x.breakdown),
                             )
                             for x in lines
                         ),
@@ -350,6 +418,8 @@ def workspace(r, area="home", key=None):
                 )
                 require(runs.filter(pk=key, final=False).update(final=True) == 1)
                 for line in lines:
+                    line.snapshot = {"name": str(line.person), "org": str(org)}
+                    line.save(update_fields=["snapshot"])
                     notify(
                         line.person,
                         "Payslip available",
@@ -363,17 +433,16 @@ def workspace(r, area="home", key=None):
             audit = Event.objects.filter(
                 actor__org=org, action__endswith=run.period
             ).order_by("-created")
+            extra = registers.ledger(r, me, run, lines, missing)
+            if not isinstance(extra, dict):
+                return extra
             area = "review"
         elif r.GET.get("open"):
             runs = runs.filter(final=False)
     elif area == "slip":
         line = get_object_or_404(slips(me), pk=key)
         log(me, f"Downloaded payslip #{key}")
-        return HttpResponse(
-            f"{org} · {me} · {line.run.period}\nINR\nGross {line.gross}\nDeductions {line.deductions}\nEmployer contributions {line.employer}\nNet {line.net}",
-            content_type="text/plain",
-            headers={"Content-Disposition": 'attachment; filename="payslip.txt"'},
-        )
+        return india.pdf(line)
     elif area == "export":
         require(post)
         return JsonResponse(
@@ -394,8 +463,20 @@ def workspace(r, area="home", key=None):
             except ValidationError:
                 messages.error(r, "Enter a valid email address.")
             else:
-                require(count < org.seats)
-                invite = Invite.objects.create(org=org, email=email)
+                target = team.filter(
+                    user__email__iexact=email,
+                    user__is_active=False,
+                    source_employee__startswith="xlsx-",
+                    role="Employee",
+                    status="Active",
+                ).first()
+                if not target and team.filter(user__email__iexact=email).exists():
+                    messages.error(
+                        r, "That email already belongs to this organization."
+                    )
+                    return redirect("/settings/")
+                require(target or count < org.seats)
+                invite = Invite.objects.create(org=org, email=email, target=target)
                 url = r.build_absolute_uri(
                     "/signup/?invite=" + signing.dumps(invite.pk, salt="invite")
                 )
@@ -414,7 +495,7 @@ def workspace(r, area="home", key=None):
                 count,
                 form.cleaned_data,
             ]:
-                form.save()
+                form.instance.save(update_fields=["name", "cycle", "allowance"])
                 me.department = form.cleaned_data["department"]
                 me.save()
                 log(me, "Updated organization settings")
@@ -422,7 +503,28 @@ def workspace(r, area="home", key=None):
             r.session["preview"] = [org.pk, count, form.cleaned_data]
             preview = True
     else:
-        result = dispatch(r, me, area, key)
+        if area in (
+            "onboarding",
+            "feed",
+            "photo",
+            "notices",
+            "preferences",
+            "expenses",
+            "goals",
+            "shifts",
+            "support",
+            "structure",
+            "calendar",
+            "imports",
+            "components",
+            "assistant",
+            "analytics",
+        ):
+            result = operations.extras(r, me, area, key)
+            if isinstance(result, dict):
+                return render(r, "tools.html", {**locals(), **result})
+        else:
+            result = dispatch(r, me, area, key)
         if not isinstance(result, dict):
             return result
         return render(r, area + ".html", {**locals(), **result})
@@ -430,3 +532,12 @@ def workspace(r, area="home", key=None):
     if area == "time":
         context.update(attendance(r, me))
     return render(r, area + ".html", context)
+
+
+@never_cache
+def home(r):
+    if not r.user.is_authenticated and r.session.get("check"):
+        return redirect("/verify/")
+    if not r.user.is_authenticated:
+        return business.landing(r)
+    return workspace(r)

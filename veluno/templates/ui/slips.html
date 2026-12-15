@@ -1,1 +1,1 @@
-{% for line in documents %}<p>{{ line.run.period }} · INR {{ line.net }} <a href="/slip/{{ line.pk }}/">Download {{ line.run.period }}</a></p>{% empty %}Payslips appear here after payroll closes.{% endfor %}
+{% for line in documents %}<p>{{ line.run.period }} · INR {{ line.net }} <a href="/slip/{{ line.pk }}/">Download PDF · {{ line.run.period }}</a></p>{% empty %}Payslips appear here after payroll closes.{% endfor %}

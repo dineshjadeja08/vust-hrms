@@ -23,7 +23,7 @@ Demo runs once on an empty database. To evaluate onboarding select Create a work
 ## Ten-minute walkthrough
 
 1. Sign in as anika (HR). Open People and a profile. Try a department transfer, preview its impact, then cancel. Configure holidays, monthly accrual and the attendance threshold from Settings.
-2. Sign in as mira (employee). Clock in, request leave and download the prior period’s text payslip. Open My profile to turn on email verification. Local verification codes print to the running console.
+2. Sign in as mira (employee). Clock in, request leave and download the prior period’s PDF payslip. Open My profile to turn on email verification. Local verification codes print to the running console.
 3. Sign in as arun (manager). Review Mira’s request. Dev belongs outside Arun’s team. Check the register and record any correction with a reason. Review the assigned hiring pipeline.
 4. In Hiring, compare interviewer Mira, manager Arun and HR Anika. Add a candidate, change a stage, log a communication or enter feedback. Interviewers see only their own feedback on assigned openings.
 5. As Anika, open Payroll. The current demo run has three flagged lines. Use Review line to check each allowance. After reconciling the fictional amounts, clear the Issue field on each line, save and return to review. Type the displayed period to publish. Publication permanently locks the demo run. No money is transferred.
@@ -35,11 +35,11 @@ Demo runs once on an empty database. To evaluate onboarding select Create a work
 - 01-audit.md, 02-components.md, 03-pages.md cover the source review, palette and target experience. The page specifications describe design goals.
 - veluno/templates, static, views.py and workflows.py implement the product. Models, migrations, policy checks, tests and management commands are included.
 - 06-tenancy.md covers access, billing operations and deployment. integration/README.md explains the source transfer. 07-QA.md lists verified behavior and release gates.
-- dashboard.png, directory.png, hiring.png, payroll.png and leave-mobile.png show actual local screens.
+- dashboard.png, directory.png, hiring.png, payroll.png and mobileE.png show actual local screens.
 
 ## Operating assumptions
 
-English light theme, India time, INR, 18 annual calendar days shared across configurable categories, optional monthly accrual rounded down and one clock interval per local date. Register dates without punches count as absent on past days unless covered by leave, holidays or manual status. Configure actual workweeks and shifts before using attendance for pay. The app does not automatically calculate statutory deductions, execute bank transfers or charge subscribers.
+English, light theme by default, India time, INR, 18 annual calendar days shared across configurable categories, optional monthly accrual rounded down and one clock interval per local date. Register dates without punches count as absent on past days unless covered by leave, holidays or manual status. Configure actual workweeks and shifts before using attendance for pay. Statutory inputs require independent payroll review. No bank transfer is initiated. Subscription checkout requires a configured provider. See RELEASE.md for configuration and limits.
 
 ## SMB interface
 

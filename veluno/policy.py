@@ -77,7 +77,19 @@ def notify(person, event, body):
     from django.core.mail import send_mail
     from django.template.loader import render_to_string
 
-    if person.user.email:
+    from .models import Notice
+
+    Notice.objects.create(
+        person=person,
+        title=event,
+        body=body,
+        delivery=(
+            "pending"
+            if person.preferences.get("consent") and person.preferences.get("phone")
+            else "off"
+        ),
+    )
+    if person.user.email and person.user.is_active:
         address = person.user.email
         text = render_to_string(
             "email.txt", dict(person=person, body=body, org=person.org)

@@ -1,1 +1,1 @@
-<span class="avatar" aria-hidden="true">{{ me.user.first_name|default:me.user.username|first|upper }}{{ me.user.last_name|first|upper }}</span><span class="who">{{ me }}<small>{{ me.role }}</small></span>
+{% if me.photo %}<img class="avatar" alt="" src="/photo/{{ me.pk }}/">{% else %}<span class="avatar" aria-hidden="true">{{ me.user.first_name|default:me.user.username|first|upper }}{{ me.user.last_name|first|upper }}</span>{% endif %}<span class="who">{{ me }}<small>{{ me.role }}</small></span>

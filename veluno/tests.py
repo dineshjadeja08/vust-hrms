@@ -507,3 +507,346 @@ class Workflow(TestCase):
         self.assertEqual(page.context["undated"], 3)
         self.assertEqual(page.context["progress"], 100)
         self.assertEqual(self.client.get("/?months=xyz").context["months"], 12)
+
+    def test_suite_pages(self):
+        for path in (
+            "/calendar/",
+            "/structure/",
+            "/goals/",
+            "/expenses/",
+            "/support/",
+            "/imports/",
+            "/shifts/",
+            "/analytics/",
+            "/preferences/",
+            "/assistant/",
+            "/onboarding/",
+            "/components/1/",
+            "/notices/",
+            "/feed/",
+            "/worker.js",
+            "/health/ready/",
+        ):
+            self.assertEqual(self.client.get(path).status_code, 200, path)
+        self.client.logout()
+        self.assertContains(self.client.get("/"), "14-day trial")
+
+    def test_expenses_scoped(self):
+        from .models import Expense, Notice
+
+        self.client.force_login(self.emp.user)
+        self.client.post(
+            "/expenses/", dict(day=localdate(), purpose="Fare", amount=350)
+        )
+        e = Expense.objects.get()
+        path = f"/expenses/{e.pk}/"
+        self.assertEqual(self.client.post(path, {"state": "Approved"}).status_code, 403)
+        self.client.force_login(self.boss.user)
+        self.assertEqual(self.client.post(path, {"state": "Approved"}).status_code, 302)
+        self.assertEqual(self.client.post(path, {"state": "Approved"}).status_code, 404)
+        self.assertEqual(Notice.objects.get().person, self.emp)
+        self.assertEqual(self.client.get("/feed/").json()["count"], 0)
+
+    def test_goals_and_shifts(self):
+        from .models import Goal, Shift
+
+        self.client.force_login(self.emp.user)
+        self.client.post(
+            "/goals/",
+            dict(objective="Delivery", result="Two launches", due=localdate()),
+        )
+        g = Goal.objects.get()
+        self.client.force_login(self.boss.user)
+        self.client.post(f"/goals/{g.pk}/", {"review": "On track"})
+        self.assertEqual(Goal.objects.get().review, "On track")
+        for person in [self.emp, self.peer, self.other]:
+            self.client.post(
+                "/shifts/",
+                {
+                    "person": person.pk,
+                    "day": localdate(),
+                    "start": "09:00",
+                    "end": "17:00",
+                },
+            )
+        self.assertEqual(Shift.objects.get().person, self.emp)
+
+    def test_pdf_components(self):
+        from .models import Line
+
+        line = Line.objects.get(person=self.emp)
+        values = dict(
+            gross="20000",
+            pf_base=10000,
+            esi_base=20000,
+            pf_rate=12,
+            employer_rate=12,
+            esi_rate="0.75",
+            company_esi="3.25",
+            tds=20,
+            pt=80,
+            other=0,
+            additional=0,
+            reference="Synthetic",
+            verified="on",
+        )
+        self.assertEqual(
+            self.client.post(f"/components/{line.pk}/", values).status_code, 302
+        )
+        line.refresh_from_db()
+        self.assertEqual(line.net, 18550)
+        self.assertEqual(line.employer, 1850)
+        self.client.get("/payroll/1/")
+        self.client.post("/payroll/1/", {"confirm": self.period_run.period})
+        self.client.force_login(self.emp.user)
+        res = self.client.get(f"/slip/{line.pk}/")
+        self.assertEqual(res["Content-Type"], "application/pdf")
+        self.assertTrue(res.content.startswith(b"%PDF"))
+        self.assertEqual(self.client.get(f"/components/{line.pk}/").status_code, 403)
+
+    def test_operator_access(self):
+        self.assertEqual(self.client.get("/platform/").status_code, 403)
+        u = User.objects.create_superuser(username="platform")
+        self.client.force_login(u)
+        self.assertContains(self.client.get("/platform/"), "Platform operations")
+        path = "/platform/"
+        self.assertEqual(
+            self.client.post(
+                path, dict(org=self.a.pk, confirm="B", action="suspend")
+            ).status_code,
+            403,
+        )
+        self.client.post(path, dict(org=self.a.pk, confirm="A", action="suspend"))
+        self.a.refresh_from_db()
+        self.assertTrue(self.a.suspended_by_operator)
+
+    def test_gps_optional(self):
+        from .models import Punch
+
+        self.client.post(
+            "/time/",
+            dict(action="start", latitude="13.04157", longitude="80.2301", accuracy=10),
+        )
+        self.assertEqual(Punch.objects.get().coordinates["latitude"], 13.0416)
+        self.client.force_login(self.other.user)
+        self.assertNotContains(self.client.get("/time/"), "13.0416")
+
+    def test_xlsx_preview(self):
+        from openpyxl import load_workbook
+        from io import BytesIO
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        wb = load_workbook(BytesIO(self.client.get("/imports/?template=1").content))
+        wb.active.append(["Jane", "Roy", "jr@example.org", "Ops", "Lead", "Goa"])
+        buf = BytesIO()
+        wb.save(buf)
+        self.assertContains(
+            self.client.post(
+                "/imports/", {"sheet": SimpleUploadedFile("x.xlsx", buf.getvalue())}
+            ),
+            "Jane",
+        )
+        self.assertFalse(Member.objects.filter(user__email="jr@example.org").exists())
+        self.client.post("/imports/", {"confirm": "A"})
+        self.assertFalse(
+            Member.objects.get(user__email="jr@example.org").user.is_active
+        )
+        self.client.force_login(self.boss.user)
+        self.assertEqual(self.client.get("/imports/").status_code, 403)
+
+    def test_razorpay_subscription(self):
+        from unittest.mock import patch
+        from .models import Payment, Subscription
+        import os, hmac, hashlib, json, time
+
+        self.hr.role = "Owner"
+        self.hr.save()
+        with patch.dict(
+            os.environ,
+            {
+                "RAZORPAY_WEBHOOK_SECRET": "sample",
+                "RAZORPAY_KEY_ID": "fixture",
+                "RAZORPAY_KEY_SECRET": "fixture",
+                "RAZORPAY_GROWTH_MONTHLY": "plan_fixture",
+            },
+        ), patch("veluno.business.requests.post") as provider:
+            provider.return_value.json.return_value = {
+                "short_url": "https://rzp.io/i/example",
+                "id": "sub_fixture",
+            }
+            self.assertEqual(
+                self.client.post(
+                    "/billing/1/", {"plan": "Growth", "interval": "monthly"}
+                ).status_code,
+                302,
+            )
+            self.assertEqual(Subscription.objects.get().org, self.a)
+            now = int(time.time())
+            data = dict(
+                event="subscription.charged",
+                created_at=now,
+                payload={
+                    "subscription": {
+                        "entity": {"id": "sub_fixture", "current_end": now + 86400 * 30}
+                    },
+                    "payment": {
+                        "entity": {
+                            "amount": 249900,
+                            "id": "pay_fixture",
+                            "status": "captured",
+                            "currency": "INR",
+                        }
+                    },
+                },
+            )
+
+            def deliver(eid):
+                body = json.dumps(data).encode()
+                return self.client.post(
+                    "/events/razorpay/",
+                    body,
+                    content_type="application/json",
+                    HTTP_X_RAZORPAY_EVENT_ID=eid,
+                    HTTP_X_RAZORPAY_SIGNATURE=hmac.new(
+                        b"sample", body, hashlib.sha256
+                    ).hexdigest(),
+                )
+
+            self.assertEqual(deliver("1").status_code, 204)
+            self.assertEqual(deliver("1").status_code, 204)
+            self.assertEqual(Payment.objects.count(), 1)
+            data.update(event="subscription.halted", created_at=now - 10)
+            deliver("old")
+            self.a.refresh_from_db()
+            self.assertEqual(self.a.state, "active")
+            self.assertEqual(self.a.seats, 50)
+            self.assertEqual(self.client.get("/billing/2/").status_code, 404)
+
+    def test_ai_fallback(self):
+        from unittest.mock import patch
+        import os
+
+        with patch.dict(os.environ, {"VELUNO_AI_MODEL": ""}):
+            self.assertContains(
+                self.client.post("/assistant/", {"topic": "leave"}), "Open Leave"
+            )
+
+    def test_terminal_import(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from django.core.management import call_command
+        from .models import Punch
+
+        with TemporaryDirectory() as folder:
+            file = Path(folder) / "clock.csv"
+            file.write_text(
+                f"member_id,arrival,departure\n{self.emp.pk},2026-04-01T09:00:00+05:30,2026-04-01T18:00:00+05:30\n"
+            )
+            args = ["device_import", str(self.a.pk), str(self.hr.user_id), str(file)]
+            call_command(*args)
+            self.assertFalse(Punch.objects.exists())
+            call_command(*args, commit=True)
+            call_command(*args, commit=True)
+            self.assertEqual(Punch.objects.get().person, self.emp)
+
+    def test_whatsapp(self):
+        from unittest.mock import patch
+        from django.core.management import call_command
+        from .policy import notify
+        from .models import Notice
+        import os
+
+        self.emp.preferences = {"phone": "+919000000000", "consent": True}
+        self.emp.save()
+        notify(self.emp, "Alert", "Private details")
+        with patch.dict(
+            os.environ,
+            {
+                "WHATSAPP_VERSION": "v1",
+                "WHATSAPP_NUMBER_ID": "123",
+                "WHATSAPP_TOKEN": "example",
+                "WHATSAPP_TEMPLATE": "notification",
+            },
+        ), patch("requests.post") as send:
+            call_command("whatsapp", send=True)
+            call_command("whatsapp", send=True)
+            self.assertEqual(send.call_count, 1)
+            self.assertNotIn("Private details", str(send.call_args))
+            self.assertEqual(Notice.objects.get().delivery, "accepted")
+
+    def test_ai_topic(self):
+        from unittest.mock import patch
+        import os
+
+        with patch.dict(
+            os.environ, {"OPENAI_API_KEY": "sample", "VELUNO_AI_MODEL": "model"}
+        ), patch("requests.post") as api:
+            api.return_value.json.return_value = {
+                "output": [
+                    {
+                        "content": [
+                            {"type": "output_text", "text": "Example explanation"}
+                        ]
+                    }
+                ]
+            }
+            self.assertContains(
+                self.client.post("/assistant/", {"topic": "time"}),
+                "Example explanation",
+            )
+            self.assertNotIn("Helen", str(api.call_args))
+            self.assertEqual(
+                self.client.post("/assistant/", {"topic": "unrecognized"}).status_code,
+                403,
+            )
+
+    def test_activate_imported(self):
+        from django.core import mail
+
+        known = Member.objects.create(
+            org=self.a,
+            user=User.objects.create(
+                username="placeholder",
+                email="newperson@example.org",
+                first_name="Maya",
+                is_active=False,
+            ),
+            role="Employee",
+            source_employee="xlsx-test",
+        )
+        self.client.post("/settings/", {"invite": known.user.email})
+        path = mail.outbox[-1].body.split()[-1]
+        self.client.logout()
+        self.client.post(
+            path,
+            {
+                "username": "newperson",
+                "password1": "Test-join-2222",
+                "password2": "Test-join-2222",
+            },
+        )
+        known.refresh_from_db()
+        self.assertEqual(known.user.username, "newperson")
+        self.assertEqual(known.user.first_name, "Maya")
+
+    def test_register_download_boundaries(self):
+        data = self.client.get("/people/?csv=1")
+        self.assertContains(data, "Ellie")
+        self.assertNotContains(data, "Outsider")
+        self.assertEqual(
+            self.client.post(
+                "/people/", {"csv": 1, "member": [self.other.pk, self.emp.pk]}
+            ).status_code,
+            403,
+        )
+        self.client.force_login(self.boss.user)
+        self.assertEqual(self.client.get("/people/?csv=1").status_code, 403)
+
+    def test_payroll_review_exports(self):
+        path = f"/payroll/{self.period_run.pk}/?file="
+        self.assertTrue(self.client.get(path + "pdf").content.startswith(b"%PDF"))
+        self.assertContains(self.client.get(path + "csv"), "Ellie")
+        self.assertNotContains(self.client.get(path + "csv"), "Outsider")
+        self.client.force_login(self.emp.user)
+        for suffix in ("csv", "pdf"):
+            self.assertIn(self.client.get(path + suffix).status_code, [403, 404])

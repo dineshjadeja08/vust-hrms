@@ -1,1 +1,5 @@
 Django==5.2.20
+reportlab==4.4.10
+openpyxl==3.1.5
+defusedxml==0.7.1
+requests>=2.32.5,<3

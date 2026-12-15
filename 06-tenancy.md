@@ -14,11 +14,11 @@ Recruiters see all openings within the organization. An assigned hiring manager 
 
 ## Plans
 
-New workspaces receive a provisional 14-day trial with ten seats. Operators apply independently confirmed billing changes. Starter disables exports after trial. Growth and Business enable them. The operator supplies the contracted seat count. A downgrade leaves existing users in place and prevents new invitations or acceptance above the cap.
+New workspaces receive a provisional 14-day trial with 20 seats. Operators apply independently confirmed billing changes. Starter disables exports after trial. Growth and Professional enable them. The operator supplies the contracted seat count. A downgrade leaves existing users in place and prevents new invitations or acceptance above the cap.
 
     python manage.py subscription 7 --confirm "Example Ltd" --plan Growth --state active --seats 30 --until 2027-01-31 --portal https://billing.example.org/login
 
-Use a real provider-hosted sign-in page with independent customer authentication. Never store a bearer link in the portal field. Owner access is available from Settings or the blocked page. Leaving out --portal or --until clears that setting. Supported states are trial, active, suspended and expired. No automatic checkout, payment capture, refunds or provider reconciliation is connected. Require operator review until provider integration is tested.
+Use a real provider-hosted sign-in page with independent customer authentication. Never store a bearer link in the portal field. Owner access is available from Settings or the blocked page. Leaving out --portal or --until clears that setting. Supported states are trial, active, suspended and expired. See RELEASE.md for optional Razorpay checkout. Reconcile provider events before making manual changes.
 
 ## Deployment checklist
 

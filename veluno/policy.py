@@ -73,13 +73,24 @@ def allowance(me, today):
     return me.org.allowance * today.month // 12 if me.org.monthly else me.org.allowance
 
 
-def notify(person, event, body):
+def notify(person, event, body, reminder=None):
+    from django.conf import settings
+
+    queued = getattr(settings, "QUEUE_NOTICES", False)
     from django.core.mail import send_mail
     from django.template.loader import render_to_string
 
     from .models import Notice
 
     Notice.objects.create(
+        recipient=person.user_id,
+        workspace=person.org_id,
+        reminder=reminder,
+        mail_state=(
+            "pending"
+            if queued and person.user.email and person.user.is_active
+            else "off"
+        ),
         person=person,
         title=event,
         body=body,
@@ -89,7 +100,7 @@ def notify(person, event, body):
             else "off"
         ),
     )
-    if person.user.email and person.user.is_active:
+    if not queued and person.user.email and person.user.is_active:
         address = person.user.email
         text = render_to_string(
             "email.txt", dict(person=person, body=body, org=person.org)

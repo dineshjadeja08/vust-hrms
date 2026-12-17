@@ -75,7 +75,7 @@ def billing(r, org_id):
                         "plan_id": plan,
                         "total_count": 5 if annual else 60,
                         "quantity": 1,
-                        "customer_notify": 0,
+                        "customer_notify": 1,
                         "notes": {"workspace": str(org.pk)},
                     },
                     timeout=12,
@@ -113,9 +113,10 @@ def billing(r, org_id):
             company=org,
             current=current,
             prices=prices(),
-            payments=Payment.objects.filter(subscription__in=subs).order_by(
-                "-received"
-            )[:30],
+            payments=Payment.objects.filter(subscription__in=subs)
+            .select_related("invoice")
+            .defer("invoice__document")
+            .order_by("-received")[:30],
         ),
     )
 
@@ -182,6 +183,7 @@ def webhook(r):
         require(payment.subscription_id == sub.pk)
     if timestamp < sub.changed or sub.state in ("cancelled", "expired", "completed"):
         return HttpResponse(status=204)
+    previous = sub.state
     sub.changed = timestamp
     sub.state = kind.split(".")[1]
     if not Subscription.objects.filter(org=org, pk__gt=sub.pk).exists():
@@ -200,6 +202,17 @@ def webhook(r):
         ):
             org.state = "active"
         org.save()
+        if sub.state in ("pending", "halted") and previous != sub.state:
+            from .policy import notify
+
+            for owner in Member.objects.filter(
+                org=org, role="Owner", status="Active", user__is_active=True
+            ):
+                notify(
+                    owner,
+                    "Payment needs attention",
+                    "Open Billing to check your subscription and payment method.",
+                )
     sub.save()
     return HttpResponse(status=204)
 
@@ -267,4 +280,23 @@ def console(r):
                 "-created"
             )[:30],
         ),
+    )
+
+
+@never_cache
+@login_required
+def invoice(r, org_id, pk):
+    from .models import Invoice
+
+    owner = get(Member, user=r.user, org_id=org_id, role="Owner", status="Active")
+    doc = get(Invoice, payment__subscription__org=owner.org, payment_id=pk)
+    require(hashlib.sha256(bytes(doc.document)).hexdigest() == doc.checksum)
+    log(owner, f"Downloaded invoice #{doc.pk}")
+    return HttpResponse(
+        bytes(doc.document),
+        content_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="invoice-{pk}.pdf"',
+            "Content-Security-Policy": "sandbox",
+        },
     )

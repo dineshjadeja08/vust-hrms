@@ -34,3 +34,13 @@
 @media(max-width:1170px){.pipeline{grid-template-columns:repeat(3,minmax(0,1fr))}.register td,.register th{padding:10px 5px}}
 @media(max-width:900px){.summaryrow{flex-wrap:wrap}.summaryrow>div{width:50%;border:0;padding:8px}.pipeline{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.brand img{width:104px;height:37px}.tabs a{padding:8px;font-size:13px}.register td,.register th{padding:5px 12px;font-size:14px}.register td[data-label]:before{min-width:40%}.toolbar{gap:6px}.toolbar select{flex:1 1 135px}.toolbar input[type=search]{flex:1 1 100%;max-width:100%}.register .pager .actions{flex-wrap:wrap}.pipeline{grid-template-columns:1fr}.pipeline section{min-height:auto}.pipeline article{font-size:14px;padding:16px}.steps li{font-size:11px}.summaryrow strong{font-size:16px}#batch:not([hidden]){margin:0;padding:10px;gap:6px}.segment a{font-size:12px;padding:5px 7px}.pagehead .actions{flex-wrap:wrap}.summaryrow{padding:8px}}
+.person-banner{display:flex;align-items:center;gap:1rem;justify-content:space-between;flex-wrap:wrap;margin-bottom:1rem}
+.person-banner .avatar,.person-banner .preview{width:4rem;height:4rem;object-fit:cover;border-radius:50%}
+#close-panel{display:none}
+#panel.visible #close-panel{display:block;margin:0 auto .75rem;min-height:44px}
+@media(max-width:760px){
+#panel.visible{max-height:100dvh;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
+#panel nav a,main button,main .button,main select{min-height:44px}
+main input,main select,main textarea{font-size:1rem}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

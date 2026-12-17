@@ -9,3 +9,8 @@ collected/
 media/
 *.log
 .demo-created
+
+*.dump
+*.crt
+collected/
+.env*

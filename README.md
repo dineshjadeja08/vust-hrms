@@ -1,5 +1,6 @@
 # Veluno HRMS · SMB edition
 
+See [Production rollout](deploy/README.md) for migration 0009, admin authenticator enrollment, payroll requirements, backup and delivery jobs.
 Local demonstration and staging toolkit. Use fictional data until your organization approves the release gates in 07-QA.md. This is an independent Django runtime with a transfer path from the upstream system. The original MIT notice is included. No old customer database, accounts, keys, proprietary assets or server credentials are bundled.
 
 ## Windows quick start

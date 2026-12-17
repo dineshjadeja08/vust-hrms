@@ -12,6 +12,12 @@ class Command(BaseCommand):
 
     def handle(self, **options):
         today = localdate()
+        import time
+        from veluno.models import Window, Notice, Member
+        from veluno.policy import notify
+        from django.db import transaction
+
+        Window.objects.filter(expires__lte=int(time.time())).delete()
         for org in Organization.objects.iterator():
             Snapshot.objects.filter(
                 report__owner__org=org,
@@ -21,6 +27,22 @@ class Command(BaseCommand):
                 org.expires and org.expires < today
             ):
                 continue
+            if org.expires and (org.expires - today).days in (0, 1, 3, 7):
+                for owner in Member.objects.filter(
+                    org=org, status="Active", role="Owner", user__is_active=True
+                ):
+                    with transaction.atomic():
+                        owner = Member.objects.select_for_update().get(
+                            pk=owner.pk, org=org
+                        )
+                        key = f"expiry-{owner.pk}-{org.expires}-{today}"
+                        if not Notice.objects.filter(reminder=key).exists():
+                            notify(
+                                owner,
+                                "Subscription reminder",
+                                f"Access is scheduled through {org.expires}. Check Billing for renewal details.",
+                                reminder=key,
+                            )
             Leave.objects.filter(
                 person__org=org, state="Pending", end__lt=today
             ).update(state="Expired")

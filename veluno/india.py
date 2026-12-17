@@ -15,6 +15,10 @@ def money(label):
 
 class Components(forms.Form):
     gross = money("Gross earnings")
+    basic = money("Basic salary")
+    hra = money("House rent allowance")
+    variable = money("Variable earnings")
+    allowances = money("Remaining allowances")
     pf_base = money("Eligible PF wages after applicable ceiling")
     esi_base = money("Eligible ESI wages")
     pf_rate = forms.DecimalField(
@@ -40,10 +44,25 @@ class Components(forms.Form):
         label="I verified coverage, rates, tax amounts and rounding for this period."
     )
 
+    def __init__(self, *args, **kwargs):
+        from django.conf import settings
+
+        super().__init__(*args, **kwargs)
+        for key in ("basic", "hra", "variable", "allowances"):
+            self.fields[key].required = getattr(settings, "STRICT_PAYROLL", False)
+
     def clean(self):
         d = super().clean()
         if self.errors:
             return d
+        parts = [d[k] for k in ("basic", "hra", "variable", "allowances")]
+        if (
+            any(v is not None for v in parts)
+            and sum(v or 0 for v in parts) != d["gross"]
+        ):
+            raise forms.ValidationError(
+                "Basic salary, rent allowance, variable earnings and remaining allowances must add up to gross."
+            )
         if max(d["pf_base"], d["esi_base"]) > d["gross"] or not d["gross"]:
             raise forms.ValidationError("Check gross and eligible wages.")
 
@@ -127,4 +146,22 @@ def pdf(line):
         headers={
             "Content-Disposition": f'attachment; filename="payslip-{line.run_id}.pdf"'
         },
+    )
+
+
+def reconciled(line):
+    data = line.breakdown.get("inputs", {})
+    if not data or data.get("verified") != "True":
+        return False
+    form = Components(data)
+    return (
+        form.is_valid()
+        and form.cleaned_data["gross"] == line.gross
+        and form.total == line.deductions
+        and sum(form.employer.values()) == line.employer
+        and all(
+            line.breakdown.get(key)
+            == {name: str(value) for name, value in parts.items()}
+            for key, parts in [("deductions", form.parts), ("employer", form.employer)]
+        )
     )

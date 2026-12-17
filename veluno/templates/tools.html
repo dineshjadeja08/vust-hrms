@@ -17,7 +17,7 @@
 {% else %}
 <div class="grid">{% if area != 'shifts' or lead %}<section>
 {% if area == 'components' %}<p>Use amounts approved for this employee and pay period. PF rounds to the nearest rupee and ESI rounds up. Enter zero where inapplicable. TDS and professional tax must be computed separately.</p>
-{% elif area == 'preferences' %}<p>WhatsApp requires an enabled business account. Choose your dashboard order and upload a photo up to 3 MB.</p>
+{% elif area == 'preferences' %}<section class="person-banner">{% include 'ui/person.html' with p=me %}<span id="photo-status" role="status"></span></section><p>WhatsApp requires an enabled business account. Choose your dashboard order and upload a photo up to 3 MB.</p>
 {% elif area == 'shifts' %}<p>Saving replaces any shift on the same day. Only same-day shifts are supported.</p>
 {% elif area == 'support' %}<p>Visible to platform support. Do not include passwords or payroll files.</p>{% endif %}
 <form method="post" enctype="multipart/form-data">{% include 'ui/form.html' %}<button>{% if area == 'components' %}Calculate and save draft{% elif area == 'support' %}Submit ticket{% else %}Save {{ area }}{% endif %}</button></form></section>{% endif %}

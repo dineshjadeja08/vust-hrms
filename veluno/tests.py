@@ -1,4 +1,4 @@
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.utils.timezone import localdate
@@ -720,6 +720,20 @@ class Workflow(TestCase):
             self.a.refresh_from_db()
             self.assertEqual(self.a.state, "active")
             self.assertEqual(self.a.seats, 50)
+            data.update(event="subscription.pending", created_at=now + 1)
+            self.assertEqual(deliver("pending").status_code, 204)
+            self.assertContains(self.client.get("/billing/1/"), "Renewal failed")
+            data.update(event="subscription.halted", created_at=now + 2)
+            self.assertEqual(deliver("halted").status_code, 204)
+            self.a.refresh_from_db()
+            self.assertEqual(self.a.state, "suspended")
+            data.update(event="subscription.charged", created_at=now + 3)
+            data["payload"]["payment"]["entity"]["id"] = "pay_renew"
+            data["payload"]["subscription"]["entity"]["current_end"] = now + 86400 * 60
+            self.assertEqual(deliver("renew").status_code, 204)
+            self.a.refresh_from_db()
+            self.assertEqual(self.a.state, "active")
+            self.assertEqual(Payment.objects.count(), 2)
             self.assertEqual(self.client.get("/billing/2/").status_code, 404)
 
     def test_ai_fallback(self):
@@ -850,3 +864,156 @@ class Workflow(TestCase):
         self.client.force_login(self.emp.user)
         for suffix in ("csv", "pdf"):
             self.assertIn(self.client.get(path + suffix).status_code, [403, 404])
+
+    @override_settings(ADMIN_MFA=True)
+    def test_admin_authenticator(self):
+        import re, pyotp
+        from django.core import mail
+        from .models import Authenticator
+
+        self.hr.user.email = "hr@example.org"
+        self.hr.user.save()
+        self.assertEqual(self.client.get("/people/").url, "/authenticator/")
+        self.assertEqual(self.client.post("/authenticator/").url, "/verify/")
+        code = re.search(r"\d{6}", mail.outbox[-1].body)[0]
+        self.client.post("/verify/", {"code": code})
+        seed = self.client.get("/authenticator/").context["seed"]
+        otp = pyotp.TOTP(seed).now()
+        self.assertEqual(
+            self.client.post("/authenticator/", {"code": otp}).status_code, 302
+        )
+        self.assertNotIn(seed.encode(), bytes(Authenticator.objects.get().secret))
+        self.assertEqual(self.client.get("/people/").status_code, 200)
+        self.client.logout()
+        self.client.force_login(self.hr.user)
+        self.assertContains(
+            self.client.post("/authenticator/", {"code": otp}), "fresh code"
+        )
+        self.assertEqual(self.client.get("/people/").url, "/authenticator/")
+        self.client.force_login(self.emp.user)
+        self.assertEqual(self.client.get("/people/").status_code, 200)
+
+    def test_limit(self):
+        from veluno.guard import exceeded
+        from unittest.mock import patch
+
+        with patch("veluno.guard.time.time", return_value=600):
+            self.assertFalse(exceeded("sample", 1))
+            self.assertTrue(exceeded("sample", 1))
+        with patch("veluno.guard.time.time", return_value=1200):
+            self.assertFalse(exceeded("sample", 1))
+
+    @override_settings(STRICT_PAYROLL=True)
+    def test_checked_salary(self):
+        path = f"/payroll/{self.period_run.pk}/"
+        self.assertContains(self.client.get(path), "Review India components")
+        self.assertEqual(
+            self.client.post(path, {"confirm": self.period_run.period}).status_code, 403
+        )
+        values = dict(
+            gross=100,
+            basic=80,
+            hra=20,
+            variable=0,
+            allowances=0,
+            pf_base=0,
+            esi_base=0,
+            pf_rate=0,
+            employer_rate=0,
+            esi_rate=0,
+            company_esi=0,
+            tds=8,
+            pt=2,
+            other=0,
+            additional=0,
+            reference="Reviewed",
+            verified="on",
+        )
+        for line in Line.objects.all():
+            url = f"/components/{line.pk}/"
+            self.assertContains(
+                self.client.post(url, {**values, "basic": 90}), "add up to gross"
+            )
+            self.assertEqual(self.client.post(url, values).status_code, 302)
+            line.refresh_from_db()
+            self.assertFalse(line.problem)
+            line.gross += 1
+            self.assertTrue(line.problem)
+        self.assertContains(
+            self.client.get(path + "?file=statutory"), "Professional tax"
+        )
+        self.assertNotContains(self.client.get(path + "?file=statutory"), "Outsider")
+        self.client.get(path)
+        self.assertEqual(
+            self.client.post(path, {"confirm": self.period_run.period}).status_code, 302
+        )
+        self.client.force_login(self.emp.user)
+        self.assertEqual(self.client.get(path + "?file=statutory").status_code, 403)
+
+    def test_invoice_boundary(self):
+        from .models import Subscription, Payment, Invoice
+        import hashlib
+
+        sub = Subscription.objects.create(
+            org=self.a, external="sub_demo", plan="Starter"
+        )
+        pay = Payment.objects.create(subscription=sub, external="pay_demo", paise=99900)
+        doc = b"%PDF-demo"
+        Invoice.objects.create(
+            payment=pay,
+            number="A1",
+            document=doc,
+            checksum=hashlib.sha256(doc).hexdigest(),
+        )
+        path = f"/billing/{self.a.pk}/invoice/{pay.pk}/"
+        self.assertEqual(self.client.get(path).status_code, 404)
+        self.hr.role = "Owner"
+        self.hr.save()
+        self.assertContains(self.client.get("/billing/1/"), "GST invoice")
+        self.assertEqual(self.client.get(path).content, doc)
+        self.other.role = "Owner"
+        self.other.save()
+        self.client.force_login(self.other.user)
+        self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertEqual(
+            self.client.get(path.replace("/billing/1/", "/billing/2/")).status_code, 404
+        )
+
+    @override_settings(QUEUE_NOTICES=True)
+    def test_retry_revocation(self):
+        from .policy import notify
+        from .models import Notice
+        from django.core.management import call_command
+        from unittest.mock import patch
+
+        self.emp.user.email = "notify@example.org"
+        self.emp.user.save()
+        notify(self.emp, "Alert", "Private")
+        with patch(
+            "veluno.management.commands.deliver.send_mail", side_effect=OSError
+        ) as send:
+            call_command("deliver", "--send")
+            item = Notice.objects.get()
+            self.assertEqual(item.attempts, 1)
+            self.assertEqual(item.mail_state, "pending")
+            item.retry_at = None
+            item.save()
+            self.emp.status = "Inactive"
+            self.emp.save()
+            call_command("deliver", "--send")
+            item.refresh_from_db()
+            self.assertEqual(item.mail_state, "off")
+            self.assertEqual(send.call_count, 1)
+
+    @override_settings(QUEUE_NOTICES=True)
+    def test_daily_deduplication(self):
+        from django.core.management import call_command
+        from .models import Notice
+
+        self.a.expires = localdate()
+        self.a.save()
+        self.hr.role = "Owner"
+        self.hr.save()
+        call_command("daily")
+        call_command("daily")
+        self.assertEqual(Notice.objects.filter(person=self.hr).count(), 1)

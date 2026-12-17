@@ -5,7 +5,7 @@ from django.core.mail import send_mail
 from django.utils.crypto import salted_hmac, constant_time_compare
 from django.shortcuts import redirect, render
 from django import forms
-from .models import SecondFactor
+from .models import SecondFactor, Authenticator
 import secrets, time
 
 
@@ -38,7 +38,14 @@ class SignIn(LoginView):
 
     def form_valid(self, form):
         user = form.get_user()
-        if SecondFactor.objects.filter(user=user).exists():
+        from .guard import privileged
+        from django.conf import settings
+
+        if SecondFactor.objects.filter(user=user).exists() and not (
+            getattr(settings, "ADMIN_MFA", False)
+            and privileged(user)
+            and Authenticator.objects.filter(user=user).exists()
+        ):
             return challenge(self.request, user)
         return super().form_valid(form)
 
@@ -73,6 +80,7 @@ def verify(r):
                 if r.user != user:
                     return redirect("/login/")
                 SecondFactor.objects.get_or_create(user=user)
+                r.session["verified_until"] = time.time() + 300
             else:
                 login(r, user)
             return redirect("/")

@@ -6,3 +6,7 @@
 *.log
 *.pem
 *.key
+
+*.dump
+*.crt
+collected

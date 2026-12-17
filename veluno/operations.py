@@ -96,6 +96,9 @@ class Prefs(forms.Form):
         required=False, label="I agree to receive WhatsApp notifications at my number"
     )
     photo = forms.ImageField(required=False)
+    remove_photo = forms.BooleanField(
+        required=False, label="Remove current profile photo"
+    )
 
     def clean(self):
         d = super().clean()
@@ -269,6 +272,8 @@ def extras(r, me, area, key):
         if post and form.is_valid():
             d = form.cleaned_data.copy()
             photo = d.pop("photo")
+            if d.pop("remove_photo") and not photo:
+                me.photo = None
             if photo:
                 from PIL import Image, ImageOps
 
@@ -276,7 +281,9 @@ def extras(r, me, area, key):
                 image = Image.open(photo)
                 require(image.width * image.height <= 16000000)
                 stream = BytesIO()
-                ImageOps.fit(image.convert("RGB"), (192, 192)).save(stream, "JPEG")
+                ImageOps.fit(
+                    ImageOps.exif_transpose(image).convert("RGB"), (192, 192)
+                ).save(stream, "JPEG")
                 me.photo = stream.getvalue()
             if "accent" in d:
                 org.accent = d.pop("accent")
@@ -483,13 +490,14 @@ def extras(r, me, area, key):
             row.deductions = form.total
             row.employer = sum(form.employer.values())
             row.breakdown = {
-                k: {a: str(b) for a, b in values.items()}
+                k: {a: str(b) for a, b in values.items() if b is not None}
                 for k, values in [
                     ("deductions", form.parts),
                     ("employer", form.employer),
                     ("inputs", form.cleaned_data),
                 ]
             }
+            row.breakdown["reviewer"] = me.pk
             row.save()
             log(me, f"Calculated components #{key} for " + run.period)
             return redirect(f"/payroll/{run.pk}/")

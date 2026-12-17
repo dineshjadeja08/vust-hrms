@@ -116,6 +116,16 @@ class Line(m.Model):
     def problem(self):
         if self.gross <= 0 or self.net < 0 or min(self.deductions, self.employer) < 0:
             return "Check gross pay and deductions in the salary ledger."
+        from django.conf import settings
+        from .india import reconciled
+
+        if (
+            not self.issue
+            and getattr(settings, "STRICT_PAYROLL", False)
+            and not self.run.final
+            and not reconciled(self)
+        ):
+            return "Review India components and reconcile salary and taxes."
         return self.issue
 
     class Meta:
@@ -272,6 +282,12 @@ class Activity(m.Model):
 
 
 class Notice(m.Model):
+    mail_state = m.CharField(max_length=16, default="off", db_index=True)
+    attempts = m.PositiveSmallIntegerField(default=0)
+    retry_at = m.DateTimeField(null=True)
+    recipient = m.PositiveBigIntegerField(null=True)
+    workspace = m.PositiveBigIntegerField(null=True)
+    reminder = m.CharField(max_length=120, unique=True, null=True)
     person = m.ForeignKey(Member, on_delete=m.CASCADE)
     title = m.CharField(max_length=120)
     body = m.TextField()
@@ -310,3 +326,23 @@ class Goal(m.Model):
     due = m.DateField()
     review = m.TextField(blank=True)
     reviewer = m.ForeignKey(Member, on_delete=m.PROTECT, null=True, related_name="+")
+
+
+class Authenticator(m.Model):
+    user = m.OneToOneField(User, on_delete=m.CASCADE)
+    secret = m.BinaryField()
+    step = m.BigIntegerField(default=-1)
+
+
+class Window(m.Model):
+    key = m.CharField(primary_key=True, max_length=64)
+    count = m.PositiveIntegerField(default=0)
+    expires = m.BigIntegerField(db_index=True)
+
+
+class Invoice(m.Model):
+    payment = m.OneToOneField(Payment, on_delete=m.PROTECT)
+    number = m.CharField(max_length=40, unique=True)
+    document = m.BinaryField()
+    checksum = m.CharField(max_length=64)
+    created = m.DateTimeField(auto_now_add=True)

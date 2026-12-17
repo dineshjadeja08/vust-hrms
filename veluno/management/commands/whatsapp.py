@@ -33,6 +33,13 @@ class Command(BaseCommand):
                     continue
                 try:
                     person = identity(n.person.user_id, n.person.org_id)
+                    if (
+                        not person.user.is_active
+                        or person.pk != n.person_id
+                        or n.recipient != person.user_id
+                        or n.workspace != person.org_id
+                    ):
+                        person = None
                 except PermissionDenied:
                     person = None
                 phone = (

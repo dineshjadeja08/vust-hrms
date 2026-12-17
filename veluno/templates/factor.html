@@ -1,0 +1,3 @@
+{% extends "base.html" %}{% block content %}<div class="auth"><section>{% include "ui/brand.html" %}<h1>{{ title }}</h1>
+{% if seed %}<p>Add this time-based key in your authenticator app for {{ request.user.username }} at Veluno. Keep the key private.</p><code style="overflow-wrap:anywhere">{{ seed }}</code>{% elif not form %}<p>Verify your email before adding an authenticator for administrator access.</p>{% endif %}
+<form method="post">{% include "ui/form.html" %}<button>{% if form %}Verify code{% else %}Send verification code{% endif %}</button></form><form action="/accounts/logout/" method="post">{% csrf_token %}<button class="secondary">Sign out</button></form></section></div>{% endblock %}

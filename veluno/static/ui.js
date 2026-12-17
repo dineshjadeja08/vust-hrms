@@ -30,3 +30,28 @@ const searchBox=document.getElementById('global');
 function searchHint(){if(searchBox) searchBox.placeholder=innerWidth<=760?'Search workspace…':'Search people, applicants or payroll…'}
 searchHint();
 window.addEventListener('resize',searchHint);
+document.querySelector('#close-panel')?.addEventListener('click',()=>{reveal(false);toggle.focus()});
+window.addEventListener('resize',()=>{if(toggle&&!toggle.getClientRects().length)reveal(false)});
+const photoField=document.querySelector('input[name=photo]');
+const photoStatus=document.querySelector('#photo-status');
+if(photoField&&photoStatus){
+ const original=document.querySelector('.person-banner .avatar');
+ const preview=document.createElement('img');
+ preview.className='preview';preview.alt='Selected profile photo';preview.hidden=true;
+ original.after(preview);
+ let url;
+ photoField.addEventListener('change',()=>{
+  if(url)URL.revokeObjectURL(url);
+  const file=photoField.files[0];
+  original.hidden=false;preview.hidden=true;
+  photoField.setCustomValidity('');photoStatus.textContent='';
+  if(!file)return;
+  if(file.size>3000000||!file.type.startsWith('image/')){
+   photoStatus.textContent='Choose an image up to 3 MB.';
+   photoField.setCustomValidity(photoStatus.textContent);return;
+  }
+  preview.onload=()=>{preview.hidden=false;original.hidden=true;photoStatus.textContent='Save to apply your new photo.'};
+  preview.onerror=()=>{photoStatus.textContent='This image cannot be displayed.'};
+  url=URL.createObjectURL(file);preview.src=url;
+ });
+}

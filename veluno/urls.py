@@ -1,11 +1,14 @@
+from .guard import authenticator
 from django.urls import path, include
 from .access import SignIn, verify
 from . import views as v, business
 from django.views.generic import TemplateView
 
 urlpatterns = [
+    path("authenticator/", authenticator),
     path("welcome/", business.landing),
     path("platform/", business.console),
+    path("billing/<int:org_id>/invoice/<int:pk>/", business.invoice),
     path("billing/<int:org_id>/", business.billing),
     path("events/razorpay/", business.webhook),
     path("health/ready/", business.ready),

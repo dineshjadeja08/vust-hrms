@@ -368,7 +368,7 @@ def workspace(r, area="home", key=None):
             title = "Pay review · " + run.period
             lines = list(
                 Line.objects.filter(run=run, person__org=org).select_related(
-                    "person__user"
+                    "person__user", "run"
                 )
             )
             issues = [x for x in lines if x.problem]

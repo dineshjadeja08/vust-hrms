@@ -190,6 +190,48 @@ def ledger(r, me, run, lines, missing):
         )
         for l in visible
     ]
+    if r.GET.get("file") == "statutory":
+        fields = {
+            "inputs": [
+                "basic",
+                "hra",
+                "variable",
+                "allowances",
+                "pf_base",
+                "esi_base",
+                "reference",
+            ],
+            "deductions": [
+                "Employee PF",
+                "Employee ESI",
+                "Professional tax",
+                "TDS",
+                "Other deductions",
+            ],
+            "employer": ["Employer PF", "Employer ESI", "Other employer costs"],
+        }
+        return download(
+            me,
+            "statutory-" + run.period,
+            ["ID", "Name", "Gross", "Net", "Review"]
+            + [k for keys in fields.values() for k in keys],
+            [
+                [
+                    line.person_id,
+                    str(line.person),
+                    line.gross,
+                    line.net,
+                    line.problem
+                    or ("Reviewed" if line.breakdown.get("reviewer") else "Unverified"),
+                ]
+                + [
+                    line.breakdown.get(group, {}).get(k, "")
+                    for group, keys in fields.items()
+                    for k in keys
+                ]
+                for line in lines
+            ],
+        )
     if r.GET.get("file") == "csv":
         return download(me, "payroll-" + run.period, head, body)
     if r.GET.get("file") == "pdf":

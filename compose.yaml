@@ -1,0 +1,28 @@
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    env_file: .env.production
+    volumes:
+      - ./postgres-ca.crt:/home/veluno/.postgresql/root.crt:ro
+    environment:
+      VELUNO_TRUST_PROXY: "1"
+    healthcheck:
+      test: ["CMD", "python", "deploy/probe.py"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+  gateway:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80","443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN to the public hostname}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls:/data
+    depends_on:
+      web:
+        condition: service_healthy
+volumes:
+  tls:

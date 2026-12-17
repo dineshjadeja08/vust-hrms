@@ -55,3 +55,6 @@ if os.getenv("SMTP_HOST"):
     EMAIL_USE_TLS = True
     EMAIL_HOST_USER = os.environ["SMTP_USER"]
     EMAIL_HOST_PASSWORD = os.environ["SMTP_PASSWORD"]
+
+MIDDLEWARE.append("veluno.guard.Gate")
+EMAIL_TIMEOUT = 10

@@ -1017,3 +1017,63 @@ class Workflow(TestCase):
         call_command("daily")
         call_command("daily")
         self.assertEqual(Notice.objects.filter(person=self.hr).count(), 1)
+
+    def test_ai_chat(self):
+        import os
+        from django.test import Client
+        from unittest.mock import patch, Mock
+
+        self.assertEqual(Client().post("/ai-chat/").status_code, 302)
+        self.client.force_login(self.emp.user)
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("GROQ_API_KEY", None)
+            res = self.client.post(
+                "/ai-chat/",
+                data='{"message":"What is my leave balance?"}',
+                content_type="application/json",
+            )
+            self.assertEqual(res.status_code, 200)
+            self.assertFalse(res.json()["configured"])
+        mock_res = Mock()
+        mock_res.json.return_value = {
+            "choices": [{"message": {"content": "You have 18 leave days available."}}]
+        }
+        mock_res.raise_for_status.return_value = None
+        with (
+            patch.dict(os.environ, {"GROQ_API_KEY": "gsk_test_key"}),
+            patch("veluno.views.requests.post", return_value=mock_res) as post,
+        ):
+            res = self.client.post(
+                "/ai-chat/",
+                data='{"message":"Leave balance?"}',
+                content_type="application/json",
+            )
+            self.assertEqual(res.status_code, 200)
+            self.assertTrue(res.json()["configured"])
+            self.assertIn("18 leave days", res.json()["reply"])
+            self.assertEqual(post.call_count, 1)
+
+    def test_legal_pages(self):
+        self.assertContains(self.client.get("/privacy/"), "Privacy Policy")
+        self.assertContains(self.client.get("/terms/"), "Terms of Service")
+        self.assertContains(self.client.get("/about/"), "About Veluno HRMS")
+
+    def test_bank_transfer_export_and_ai_rate_limit(self):
+        from django.core.cache import cache
+
+        self.client.force_login(self.hr.user)
+        run = Run.objects.create(org=self.a, period="2026-12")
+        Line.objects.create(run=run, person=self.emp, gross=52000, deductions=4000, employer=1800)
+        res = self.client.get(f"/payroll/{run.pk}/?file=bank")
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Net Pay (INR)")
+        self.assertContains(res, "48000.00")
+
+        cache.set(f"ai_chat:{self.hr.user_id}", 20, 60)
+        limited = self.client.post(
+            "/ai-chat/",
+            data='{"message":"hi"}',
+            content_type="application/json",
+        )
+        self.assertEqual(limited.status_code, 429)
+        cache.delete(f"ai_chat:{self.hr.user_id}")

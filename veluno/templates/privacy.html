@@ -1,0 +1,55 @@
+{% extends 'base.html' %}{% block content %}
+<div class="mn">
+  <header class="mn-nav">
+    <div class="mn-wrap mn-nav-in">
+      {% include 'ui/brand.html' %}
+      <nav class="mn-links" aria-label="Landing">
+        <a href="/#features">Features</a>
+        <a href="/#pricing">Pricing</a>
+        <a href="/about/">About</a>
+      </nav>
+      <div class="mn-actions">
+        <a class="mn-login" href="/login/">Sign in</a>
+        <a class="button mn-blk" href="/signup/">Get started</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="mn-legal">
+    <div class="mn-wrap mn-legal-in">
+      <a href="/" class="mn-back">← Back to home</a>
+      <h1>Privacy Policy</h1>
+      <p class="mn-legal-meta">Effective date: December 21, 2026</p>
+
+      <section>
+        <h2>1. Information We Collect</h2>
+        <p>Veluno HRMS collects only the information necessary to operate your organization's workforce workspace, including account details (name, work email, organization name), employee directory records, attendance logs, leave requests, hiring notes, and payroll data entered by authorized administrators.</p>
+      </section>
+
+      <section>
+        <h2>2. How We Use Information</h2>
+        <p>We use workspace data solely to provide HR, attendance, leave, recruitment, and payroll functionality, maintain audit logs, send transactional notifications (such as verification codes and leave decisions), and power optional in-app assistance features.</p>
+      </section>
+
+      <section>
+        <h2>3. Tenant Isolation &amp; Access Control</h2>
+        <p>Each organization's data is logically isolated to its workspace. Access is enforced by role-based permissions (Owner, HR Admin, Payroll, Manager, and Employee). Employees only view their own records, while managers and HR administrators access data within their authorized scope.</p>
+      </section>
+
+      <section>
+        <h2>4. Data Retention &amp; Security</h2>
+        <p>We apply industry-standard access controls, session security, and audit logging. Organizations may export or remove workspace records in accordance with their internal retention policies and applicable law.</p>
+      </section>
+
+      <section>
+        <h2>5. Contact</h2>
+        <p>For privacy questions or data requests, contact your workspace administrator or reach the Veluno HRMS team through your organization's support channel.</p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="mn-footer">
+    <div class="mn-wrap mn-copy">© 2026 Veluno HRMS. All rights reserved. · <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a></div>
+  </footer>
+</div>
+{% endblock %}

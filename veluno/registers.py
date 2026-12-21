@@ -232,6 +232,24 @@ def ledger(r, me, run, lines, missing):
                 for line in lines
             ],
         )
+    if r.GET.get("file") == "bank":
+        return download(
+            me,
+            "bank-transfer-" + run.period,
+            ["Employee ID", "Name", "Email", "Department", "Period", "Net Pay (INR)", "Status"],
+            [
+                [
+                    l.person_id,
+                    str(l.person),
+                    l.person.user.email,
+                    l.person.department,
+                    run.period,
+                    f"{l.net:.2f}",
+                    "Flagged" if l.problem else "Ready",
+                ]
+                for l in visible
+            ],
+        )
     if r.GET.get("file") == "csv":
         return download(me, "payroll-" + run.period, head, body)
     if r.GET.get("file") == "pdf":

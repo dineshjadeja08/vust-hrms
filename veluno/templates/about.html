@@ -1,0 +1,45 @@
+{% extends 'base.html' %}{% block content %}
+<div class="mn">
+  <header class="mn-nav">
+    <div class="mn-wrap mn-nav-in">
+      {% include 'ui/brand.html' %}
+      <nav class="mn-links" aria-label="Landing">
+        <a href="/#features">Features</a>
+        <a href="/#pricing">Pricing</a>
+        <a href="/about/">About</a>
+      </nav>
+      <div class="mn-actions">
+        <a class="mn-login" href="/login/">Sign in</a>
+        <a class="button mn-blk" href="/signup/">Get started</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="mn-legal">
+    <div class="mn-wrap mn-legal-in">
+      <a href="/" class="mn-back">← Back to home</a>
+      <h1>About Veluno HRMS</h1>
+      <p class="mn-legal-meta">Built for calm, accurate workforce operations.</p>
+
+      <section>
+        <h2>Our Mission</h2>
+        <p>Veluno HRMS brings employee records, daily attendance, leave management, hiring pipelines, and Indian statutory payroll into one minimalist workspace—removing spreadsheet clutter so HR teams and managers can focus on their people.</p>
+      </section>
+
+      <section>
+        <h2>Built for Growing Teams</h2>
+        <p>From 10-person studios to multi-department organizations, Veluno enforces clear role-based access for Owners, HR Admins, Payroll, Managers, and Employees, with audit-ready logs and downloadable PDF payslips.</p>
+      </section>
+
+      <section>
+        <h2>Security &amp; Reliability</h2>
+        <p>Every workspace is logically isolated with strict tenant scoping, CSRF protection, optional two-factor authentication, and automated daily reporting.</p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="mn-footer">
+    <div class="mn-wrap mn-copy">© 2026 Veluno HRMS. All rights reserved. · <a href="/about/">About</a> · <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a></div>
+  </footer>
+</div>
+{% endblock %}

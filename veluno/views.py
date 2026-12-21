@@ -1,3 +1,6 @@
+import json
+import os
+import requests
 from . import registers
 from . import operations, india, business
 from .models import Notice
@@ -532,6 +535,106 @@ def workspace(r, area="home", key=None):
     if area == "time":
         context.update(attendance(r, me))
     return render(r, area + ".html", context)
+
+
+@login_required
+def ai_chat(r):
+    from django.core.cache import cache
+
+    if r.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=405)
+    rate_key = f"ai_chat:{r.user.pk}"
+    hits = cache.get(rate_key, 0)
+    if hits >= 20:
+        return JsonResponse(
+            {"error": "Too many requests. Please wait a minute before asking again."},
+            status=429,
+        )
+    cache.set(rate_key, hits + 1, 60)
+    try:
+        payload = json.loads(r.body or "{}")
+    except ValueError:
+        return JsonResponse({"error": "Invalid JSON"}, status=400)
+    message = (payload.get("message") or "").strip()
+    if not message:
+        return JsonResponse({"error": "Message is required"}, status=400)
+    memberships = Member.objects.filter(user=r.user).select_related("org")
+    selected = (
+        memberships.filter(org_id=r.session["org"]).first()
+        if r.session.get("org")
+        else memberships.first()
+    )
+    if not selected:
+        return JsonResponse({"error": "No active workspace"}, status=403)
+    me = identity(r.user.pk, selected.org_id)
+    org = me.org
+    today = tz.localdate()
+    balance = allowance(me, today)
+    punch = Punch.objects.filter(person=me, day=today).first()
+    punch_state = (
+        "clocked out"
+        if punch and punch.departure
+        else ("clocked in" if punch else "not clocked in")
+    )
+    holidays = ", ".join(
+        f"{h.day}: {h.name}"
+        for h in Holiday.objects.filter(org=org, day__gte=today).order_by("day")[:4]
+    ) or "none scheduled"
+    scope_note = ""
+    if me.role in HR or me.role == "Manager":
+        scoped_people = people(me)
+        pending_count = Leave.objects.filter(
+            person__in=scoped_people, state="Pending"
+        ).count()
+        scope_note = (
+            f" Team size in scope: {scoped_people.count()}."
+            f" Pending leave approvals: {pending_count}."
+        )
+    system_prompt = (
+        f"You are Veluno AI, a concise enterprise HRMS assistant for {org.name}. "
+        f"Current user: {me} (role: {me.role}). Today: {today}. "
+        f"User leave balance: {balance} days. Today's attendance: {punch_state}. "
+        f"Upcoming holidays: {holidays}.{scope_note} "
+        "Be brief, accurate, and direct users to /leave/, /time/, /payroll/, /people/, "
+        "/hiring/, or /reports/ when relevant. Never invent salary or private records."
+    )
+    api_key = os.environ.get("GROQ_API_KEY", "").strip()
+    if not api_key:
+        return JsonResponse(
+            {
+                "configured": False,
+                "reply": "Groq AI is ready, but GROQ_API_KEY is not set on the server yet. Set GROQ_API_KEY in your environment and restart the server.",
+            }
+        )
+    messages_list = [{"role": "system", "content": system_prompt}]
+    for item in (payload.get("history") or [])[-6:]:
+        role = item.get("role")
+        content = (item.get("content") or "").strip()
+        if role in ("user", "assistant") and content:
+            messages_list.append({"role": role, "content": content[:1000]})
+    messages_list.append({"role": "user", "content": message[:1500]})
+    try:
+        res = requests.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b"),
+                "messages": messages_list,
+                "temperature": 0.3,
+                "max_tokens": 512,
+            },
+            timeout=15,
+        )
+        res.raise_for_status()
+        reply = res.json()["choices"][0]["message"]["content"].strip()
+        return JsonResponse({"configured": True, "reply": reply})
+    except requests.RequestException as exc:
+        return JsonResponse(
+            {"error": f"Groq request failed: {exc}"}, status=502
+        )
 
 
 @never_cache

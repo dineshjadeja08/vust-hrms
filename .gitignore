@@ -14,3 +14,5 @@ media/
 *.crt
 collected/
 .env*
+.neon
+node_modules/

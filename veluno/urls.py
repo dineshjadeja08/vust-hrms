@@ -23,6 +23,28 @@ urlpatterns = [
     path("login/", SignIn.as_view(), name="login"),
     path("accounts/", include("django.contrib.auth.urls")),
     path("signup/", v.signup),
+    path("ai-chat/", v.ai_chat),
+    path(
+        "privacy/",
+        TemplateView.as_view(
+            template_name="privacy.html",
+            extra_context={"title": "Privacy Policy"},
+        ),
+    ),
+    path(
+        "terms/",
+        TemplateView.as_view(
+            template_name="terms.html",
+            extra_context={"title": "Terms of Service"},
+        ),
+    ),
+    path(
+        "about/",
+        TemplateView.as_view(
+            template_name="about.html",
+            extra_context={"title": "About"},
+        ),
+    ),
     path("", v.home),
     path("<slug:area>/", v.workspace),
     path("<slug:area>/<int:key>/", v.workspace),

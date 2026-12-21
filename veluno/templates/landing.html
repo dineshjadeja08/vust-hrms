@@ -1,5 +1,129 @@
-{% extends 'base.html' %}{% block content %}
-<div class="marketing"><div class="links">{% include 'ui/brand.html' %}<div class="actions"><a href="#pricing">Pricing</a><a class="secondary" href="/login/">Sign in</a></div></div>
-<div class="pitch"><div><small>VELUNO FOR GROWING TEAMS</small><h1>Make time for your people.</h1><p>Track attendance, approve leave, review payroll and hire your next teammate in one shared workspace.</p><a class="button" href="/signup/">Start a 14-day trial →</a><p>Up to 20 seats · No card required</p></div><section><h2>A day at Willow Studio</h2><small>Example workspace</small>{% for icon,task,label in examples %}<article>{{ task }}</article>{% endfor %}<article>{% include 'ui/icon.html' with icon='users' %} 24 people across 6 teams</article><article>{% include 'ui/icon.html' with icon='calendar-days' %} 3 leave requests to review</article><article>{% include 'ui/icon.html' with icon='banknote' %} 21 of 24 payroll lines ready</article><progress value="21" max="24">21/24</progress></section></div>
-<h2 id="pricing">Choose a plan for your team</h2><p>Pay annually to save 20%.</p><div class="grid">{% for name,price,seats,year in prices %}<section><h2>{{ name }}</h2><div class="number">₹{{ price }} / month</div><p>Up to {{ seats }} employees</p><p>₹{{ year|floatformat:2 }} per year</p><p>Time, leave, hiring and payroll{% if name != "Starter" %} plus scheduled exports{% endif %}</p><a href="/signup/" class="button">Try Veluno</a></section>{% endfor %}</div><p>More than 100 people? Ask the Veluno team about a custom Enterprise plan.</p></div>
+{% extends 'base.html' %}{% load static %}{% block content %}
+<div class="mn">
+  <header class="mn-nav">
+    <div class="mn-wrap mn-nav-in">
+      {% include 'ui/brand.html' %}
+      <nav class="mn-links" aria-label="Landing">
+        <a href="#features">Features</a>
+        <a href="#pricing">Pricing</a>
+        <a href="/about/">About</a>
+      </nav>
+      <div class="mn-actions">
+        <a class="mn-login" href="/login/">Sign in</a>
+        <a class="button mn-blk" href="/signup/">Get started</a>
+      </div>
+    </div>
+  </header>
+
+  <section class="mn-hero">
+    <div class="mn-wrap">
+      <h1>HR and payroll, simplified.</h1>
+      <p class="mn-lead">Attendance, leave, and Indian statutory payroll in one calm workspace.</p>
+      <div class="mn-hero-cta">
+        <a class="button mn-blk" href="/signup/">Start free trial →</a>
+        <a class="secondary mn-out" href="/login/">Sign in</a>
+      </div>
+
+      <div class="mn-preview" aria-label="Veluno HRMS overview preview">
+        <div class="mn-prev-top">
+          <strong>Veluno HRMS</strong>
+          <div><span>March 2026</span><span class="is-tab">Overview</span></div>
+        </div>
+        <div class="mn-prev-card mn-prev-att">
+          <div>
+            <small>Attendance</small>
+            <b>98% Present</b>
+            <span>Active today: 138 / 141 · Average check-in: 09:15 AM</span>
+          </div>
+          <svg viewBox="0 0 120 38" class="mn-spark" aria-hidden="true">
+            <defs><linearGradient id="mng" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#111" stop-opacity=".12"/><stop offset="100%" stop-color="#111" stop-opacity="0"/></linearGradient></defs>
+            <polygon points="2,30 28,24 54,18 82,25 118,10 118,36 2,36" fill="url(#mng)"/>
+            <polyline points="2,30 28,24 54,18 82,25 118,10" fill="none" stroke="#111" stroke-width="1.8"/>
+          </svg>
+        </div>
+        <div class="mn-prev-card">
+          <small>Leave Requests</small>
+          <div class="mn-req"><span>Priya Nair</span><span>Sick Leave</span><span>1 day</span><div><i>Approve</i><i>Reject</i></div></div>
+          <div class="mn-req"><span>Arjun Sharma</span><span>Casual Leave</span><span>2 days</span><div><i>Approve</i><i>Reject</i></div></div>
+        </div>
+        <div class="mn-prev-card mn-prev-pay">
+          <div>
+            <small>Monthly Payroll</small>
+            <b>₹12,42,800</b>
+            <span>March 2026 · 138 Employees · EPF, ESI &amp; TDS Compliant</span>
+          </div>
+          <a href="/signup/" class="mn-mini-blk">Run Payroll</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="mn-strip">
+    <div class="mn-wrap">Built for Indian compliance: <strong>EPF · ESI · PT · TDS · Form 16</strong></div>
+  </div>
+
+  <section id="features" class="mn-sec">
+    <div class="mn-wrap">
+      <div class="mn-center">
+        <h2>Built for modern workforce operations.</h2>
+        <p class="mn-sub">Essential HR tools designed for compliance and simplicity.</p>
+      </div>
+      <div class="mn-feat-grid">
+        <article class="mn-feat"><span class="mn-ico">{% include 'ui/icon.html' with icon='users' %}</span><div><h3>Core HR</h3><p>Digital employee records, letters, and document onboarding.</p></div></article>
+        <article class="mn-feat"><span class="mn-ico">{% include 'ui/icon.html' with icon='clock' %}</span><div><h3>Attendance</h3><p>Geo-attendance, biometric sync, and real-time punch logs.</p></div></article>
+        <article class="mn-feat"><span class="mn-ico">{% include 'ui/icon.html' with icon='calendar-days' %}</span><div><h3>Leave Tracking</h3><p>Custom leave policies, balances, and approval workflows.</p></div></article>
+        <article class="mn-feat"><span class="mn-ico">{% include 'ui/icon.html' with icon='banknote' %}</span><div><h3>Automated Payroll</h3><p>Indian payroll calculations, auto-statutory deductions.</p></div></article>
+        <article class="mn-feat"><span class="mn-ico">{% include 'ui/icon.html' with icon='shield-check' %}</span><div><h3>Statutory Compliance</h3><p>Integrated EPF, ESI, PT, and TDS tax filings.</p></div></article>
+        <article class="mn-feat"><span class="mn-ico">{% include 'ui/icon.html' with icon='user-check' %}</span><div><h3>Self-Service</h3><p>Mobile-ready web portal for payslips, leaves, and reimbursement claims.</p></div></article>
+      </div>
+    </div>
+  </section>
+
+  <section id="pricing" class="mn-sec mn-tinted">
+    <div class="mn-wrap">
+      <div class="mn-center">
+        <h2>Simple, transparent pricing.</h2>
+        <p class="mn-sub">Scale as your team grows. No hidden fees.</p>
+      </div>
+      <div class="mn-pricing">
+        {% for name,price,seats,year in prices %}
+        <article class="mn-plan {% if forloop.counter == 2 %}is-popular{% endif %}">
+          {% if forloop.counter == 2 %}<span class="mn-pop">Most Popular</span>{% endif %}
+          <h3>{{ name }}</h3>
+          <div class="mn-price">₹{{ price }} <small>/ month</small></div>
+          <ul class="mn-checks">
+            <li>{% include 'ui/icon.html' with icon='check' %} Up to {{ seats }} employees</li>
+            <li>{% include 'ui/icon.html' with icon='check' %} Core HR, Attendance &amp; Leave</li>
+            <li>{% include 'ui/icon.html' with icon='check' %} Automated Payroll &amp; PDF Payslips</li>
+            {% if name != "Starter" %}<li>{% include 'ui/icon.html' with icon='check' %} Scheduled daily reports</li>{% endif %}
+          </ul>
+          <a href="/signup/" class="{% if forloop.counter == 2 %}button mn-blk{% else %}secondary mn-out{% endif %}">Start free trial</a>
+        </article>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="mn-cta">
+    <div class="mn-wrap mn-center">
+      <h2>Start in minutes.</h2>
+      <p class="mn-sub">No credit card required. 14-day trial.</p>
+      <a class="button mn-blk" href="/signup/">Create account</a>
+    </div>
+  </section>
+
+  <footer id="about" class="mn-footer">
+    <div class="mn-wrap mn-foot-grid">
+      <div>
+        <strong>Veluno HRMS</strong>
+        <p>Minimalist HR, attendance, and payroll for modern teams.</p>
+      </div>
+      <div><strong>Product</strong><a href="#features">Features</a><a href="#pricing">Pricing</a></div>
+      <div><strong>Company</strong><a href="/about/">About</a><a href="/login/">Sign in</a></div>
+      <div><strong>Resources</strong><a href="/signup/">Start trial</a><a href="#features">Overview</a></div>
+      <div><strong>Legal</strong><a href="/privacy/">Privacy Policy</a><a href="/terms/">Terms of Service</a></div>
+    </div>
+    <div class="mn-wrap mn-copy">© 2026 Veluno HRMS. All rights reserved.</div>
+  </footer>
+</div>
 {% endblock %}

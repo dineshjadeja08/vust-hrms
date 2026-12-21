@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: veluno-hrms
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-server.txt && python manage.py collectstatic --noinput && python manage.py migrate
+    startCommand: gunicorn veluno.wsgi:application --bind 0.0.0.0:$PORT --workers 3 --timeout 45 --access-logfile -
+    healthCheckPath: /health/ready/
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.4
+      - key: VELUNO_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b

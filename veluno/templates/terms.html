@@ -1,0 +1,55 @@
+{% extends 'base.html' %}{% block content %}
+<div class="mn">
+  <header class="mn-nav">
+    <div class="mn-wrap mn-nav-in">
+      {% include 'ui/brand.html' %}
+      <nav class="mn-links" aria-label="Landing">
+        <a href="/#features">Features</a>
+        <a href="/#pricing">Pricing</a>
+        <a href="/about/">About</a>
+      </nav>
+      <div class="mn-actions">
+        <a class="mn-login" href="/login/">Sign in</a>
+        <a class="button mn-blk" href="/signup/">Get started</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="mn-legal">
+    <div class="mn-wrap mn-legal-in">
+      <a href="/" class="mn-back">← Back to home</a>
+      <h1>Terms of Service</h1>
+      <p class="mn-legal-meta">Effective date: December 21, 2026</p>
+
+      <section>
+        <h2>1. Acceptance of Terms</h2>
+        <p>By creating a workspace or accessing Veluno HRMS, you agree to these Terms of Service on behalf of yourself and your organization.</p>
+      </section>
+
+      <section>
+        <h2>2. Workspace Responsibilities</h2>
+        <p>Your organization is responsible for maintaining accurate employee, attendance, leave, and payroll inputs, safeguarding user credentials, and assigning appropriate workspace roles to team members.</p>
+      </section>
+
+      <section>
+        <h2>3. Payroll &amp; Compliance Review</h2>
+        <p>Veluno HRMS assists with salary calculations, attendance proration, and statutory deductions; however, your organization remains responsible for independent payroll verification, statutory filings, and final disbursement approvals.</p>
+      </section>
+
+      <section>
+        <h2>4. Acceptable Use</h2>
+        <p>You agree not to misuse the service, attempt unauthorized access to another organization's workspace, or interfere with platform availability and security controls.</p>
+      </section>
+
+      <section>
+        <h2>5. Trials &amp; Subscriptions</h2>
+        <p>New workspaces include a 14-day trial period. Continued use after the trial requires an active subscription plan matching your organization's seat count.</p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="mn-footer">
+    <div class="mn-wrap mn-copy">© 2026 Veluno HRMS. All rights reserved. · <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a></div>
+  </footer>
+</div>
+{% endblock %}

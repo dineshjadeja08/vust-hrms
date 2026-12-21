@@ -9,6 +9,8 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.4
+      - key: DJANGO_SETTINGS_MODULE
+        value: veluno.production
       - key: VELUNO_KEY
         generateValue: true
       - key: DATABASE_URL

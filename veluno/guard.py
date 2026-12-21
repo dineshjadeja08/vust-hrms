@@ -98,9 +98,16 @@ class Gate:
 def authenticator(r):
     if not r.user.is_authenticated:
         return redirect("/login/")
-    if not getattr(settings, "ADMIN_MFA", False) or not privileged(r.user):
+    if not getattr(settings, "ADMIN_MFA", False) and r.session.get("enroll_2fa") != r.user.pk:
+        return redirect("/")
+    if getattr(settings, "ADMIN_MFA", False) and not privileged(r.user) and r.session.get("enroll_2fa") != r.user.pk:
         return redirect("/")
     factor = Authenticator.objects.select_for_update().filter(user=r.user).first()
+    if r.method == "POST" and not factor and r.POST.get("skip") == "1":
+        r.session["mfa_user"] = r.user.pk
+        r.session.pop("seed", None)
+        r.session.pop("enroll_2fa", None)
+        return redirect("/platform/" if r.user.is_superuser else "/")
     if not factor:
         if not r.user.email:
             return HttpResponse(
@@ -109,7 +116,9 @@ def authenticator(r):
         if r.session.get("verified_until", 0) < time.time():
             if r.method == "POST":
                 return challenge(r, r.user, enroll=True)
-            return render(r, "factor.html", {"title": "Confirm your email"})
+            return render(
+                r, "factor.html", {"title": "Confirm your email", "can_skip": True}
+            )
         if "seed" not in r.session:
             r.session["seed"] = (
                 cipher().encrypt(pyotp.random_base32().encode()).decode()
@@ -133,6 +142,7 @@ def authenticator(r):
             r.session.cycle_key()
             r.session.pop("seed", None)
             r.session.pop("verified_until", None)
+            r.session.pop("enroll_2fa", None)
             r.session["mfa_user"] = r.user.pk
             return redirect("/platform/" if r.user.is_superuser else "/")
         form.add_error(None, "Enter a fresh code from your authenticator.")
@@ -143,5 +153,6 @@ def authenticator(r):
             "title": "Two-step verification",
             "form": form,
             "seed": seed if not factor else "",
+            "can_skip": not factor,
         },
     )

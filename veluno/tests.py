@@ -1077,3 +1077,24 @@ class Workflow(TestCase):
         )
         self.assertEqual(limited.status_code, 429)
         cache.delete(f"ai_chat:{self.hr.user_id}")
+
+    @override_settings(ADMIN_MFA=True)
+    def test_optional_2fa_skip_and_settings(self):
+        from .models import Authenticator
+
+        self.hr.user.email = "hr-skip@example.org"
+        self.hr.user.save()
+        self.client.force_login(self.hr.user)
+        self.assertEqual(self.client.get("/people/").url, "/authenticator/")
+        res = self.client.post("/authenticator/", {"skip": "1"})
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.url, "/")
+        self.assertEqual(self.client.get("/people/").status_code, 200)
+        self.assertEqual(self.client.get("/settings/").status_code, 200)
+        enable = self.client.post("/settings/", {"enable_2fa": "1"})
+        self.assertEqual(enable.url, "/authenticator/")
+        self.client.post("/authenticator/", {"skip": "1"})
+        Authenticator.objects.create(user=self.hr.user, secret=b"x", step=1)
+        disable = self.client.post("/settings/", {"disable_2fa": "1"})
+        self.assertEqual(disable.url, "/settings/")
+        self.assertFalse(Authenticator.objects.filter(user=self.hr.user).exists())

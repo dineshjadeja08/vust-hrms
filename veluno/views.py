@@ -6,7 +6,7 @@ from . import operations, india, business
 from .models import Notice
 from . import dashboard
 from .workflows import dispatch, attendance
-from .models import Holiday, Document, Applicant, SecondFactor
+from .models import Holiday, Document, Applicant, SecondFactor, Authenticator
 from .policy import jobs_for, allowance, notify
 from .access import challenge
 from datetime import timedelta
@@ -459,6 +459,17 @@ def workspace(r, area="home", key=None):
             r.POST or None, instance=org, initial={"department": me.department}
         )
         count = team.count()
+        has_2fa = Authenticator.objects.filter(user=me.user).exists()
+        if post and "enable_2fa" in r.POST:
+            r.session["enroll_2fa"] = me.user.pk
+            r.session.pop("mfa_user", None)
+            return redirect("/authenticator/")
+        if post and "disable_2fa" in r.POST:
+            Authenticator.objects.filter(user=me.user).delete()
+            r.session["mfa_user"] = me.user.pk
+            log(me, "Disabled two-factor authentication")
+            messages.success(r, "Two-factor authentication disabled.")
+            return redirect("/settings/")
         if post and "invite" in r.POST:
             email = r.POST["invite"]
             try:

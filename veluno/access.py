@@ -2,6 +2,7 @@ from django.contrib.auth.views import LoginView
 from django.contrib.auth import login
 from django.contrib.auth.models import User
 from django.core.mail import send_mail
+from django.template.loader import render_to_string
 from django.utils.crypto import salted_hmac, constant_time_compare
 from django.shortcuts import redirect, render
 from django import forms
@@ -15,11 +16,21 @@ def digest(code):
 
 def challenge(r, user, enroll=False):
     code = f"{secrets.randbelow(1000000):06d}"
+    html = render_to_string(
+        "email.html",
+        {
+            "heading": "Verify your email",
+            "body": "Enter this six-digit code to continue signing in to Veluno HRMS.",
+            "code": code,
+            "note": "This code expires in five minutes.",
+        },
+    )
     send_mail(
         "Veluno verification",
         f"Your code is {code}. It expires in five minutes.",
         None,
         [user.email],
+        html_message=html,
     )
     r.session.cycle_key()
     r.session["check"] = [

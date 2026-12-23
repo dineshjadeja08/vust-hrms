@@ -1098,3 +1098,24 @@ class Workflow(TestCase):
         disable = self.client.post("/settings/", {"disable_2fa": "1"})
         self.assertEqual(disable.url, "/settings/")
         self.assertFalse(Authenticator.objects.filter(user=self.hr.user).exists())
+
+    def test_html_emails(self):
+        from django.core import mail
+
+        mail.outbox.clear()
+        self.client.force_login(self.hr.user)
+        self.client.post("/settings/", {"invite": "invitee@example.org"})
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(len(mail.outbox[0].alternatives), 1)
+        html, mime = mail.outbox[0].alternatives[0]
+        self.assertEqual(mime, "text/html")
+        self.assertIn("Accept invitation", html)
+        self.assertIn("VELUNO", html)
+
+        mail.outbox.clear()
+        self.hr.user.email = "reset@example.org"
+        self.hr.user.save()
+        self.client.post("/accounts/password_reset/", {"email": "reset@example.org"})
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(len(mail.outbox[0].alternatives), 1)
+        self.assertIn("Reset your password", mail.outbox[0].alternatives[0][0])

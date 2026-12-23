@@ -2,6 +2,7 @@ from datetime import timedelta
 from django.core.management.base import BaseCommand
 from django.core.exceptions import PermissionDenied
 from django.core.mail import send_mail
+from django.template.loader import render_to_string
 from django.db import transaction
 from django.db.models import Q
 from django.utils.timezone import now
@@ -45,11 +46,19 @@ class Command(BaseCommand):
                 item.mail_state = "sending"
                 item.save()
             try:
+                html = render_to_string(
+                    "email.html",
+                    {
+                        "heading": "Workspace update",
+                        "body": "You have a new notification. Sign in to Veluno and open Notifications to review it.",
+                    },
+                )
                 sent = send_mail(
                     "Veluno · Workspace update",
                     "You have a new notification. Sign in to Veluno and open Notifications to review it.",
                     None,
                     [person.user.email],
+                    html_message=html,
                 )
             except (OSError, ValueError):
                 sent = 0

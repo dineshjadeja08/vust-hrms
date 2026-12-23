@@ -16,6 +16,7 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.core.mail import send_mail
+from django.template.loader import render_to_string
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
 from django.http import Http404, HttpResponse, JsonResponse
@@ -494,11 +495,22 @@ def workspace(r, area="home", key=None):
                 url = r.build_absolute_uri(
                     "/signup/?invite=" + signing.dumps(invite.pk, salt="invite")
                 )
+                html = render_to_string(
+                    "email.html",
+                    {
+                        "heading": "Join " + org.name,
+                        "body": "You have been invited to join your team's workspace on Veluno HRMS.",
+                        "cta_url": url,
+                        "cta_label": "Accept invitation",
+                        "note": "This invitation link expires in seven days.",
+                    },
+                )
                 send_mail(
                     "Join " + org.name,
                     "Create your account within seven days. " + url,
                     None,
                     [email],
+                    html_message=html,
                 )
                 log(me, "Created employee invitation")
                 messages.success(r, "Invitation created.")

@@ -1,5 +1,6 @@
 from .guard import authenticator
 from django.urls import path, include
+from django.contrib.auth import views as auth_views
 from .access import SignIn, verify
 from . import views as v, business
 from django.views.generic import TemplateView
@@ -21,6 +22,13 @@ urlpatterns = [
     path("verify/", verify),
     path("accounts/login/", SignIn.as_view()),
     path("login/", SignIn.as_view(), name="login"),
+    path(
+        "accounts/password_reset/",
+        auth_views.PasswordResetView.as_view(
+            html_email_template_name="registration/password_reset_email_html.html"
+        ),
+        name="password_reset",
+    ),
     path("accounts/", include("django.contrib.auth.urls")),
     path("signup/", v.signup),
     path("ai-chat/", v.ai_chat),

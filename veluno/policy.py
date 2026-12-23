@@ -105,8 +105,22 @@ def notify(person, event, body, reminder=None):
         text = render_to_string(
             "email.txt", dict(person=person, body=body, org=person.org)
         )
+        html = render_to_string(
+            "email.html",
+            dict(
+                heading=event,
+                greeting=f"Hello {person},",
+                body=body,
+                note=f"Sign in to Veluno and select {person.org} to see the details.",
+            ),
+        )
         transaction.on_commit(
             lambda: send_mail(
-                "Veluno · " + event, text, None, [address], fail_silently=True
+                "Veluno · " + event,
+                text,
+                None,
+                [address],
+                fail_silently=True,
+                html_message=html,
             )
         )

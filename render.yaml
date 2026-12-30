@@ -19,3 +19,21 @@ services:
         sync: false
       - key: GROQ_MODEL
         value: openai/gpt-oss-20b
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: RAZORPAY_STARTER_MONTHLY
+        value: plan_UI9qnTabUgQBQb
+      - key: RAZORPAY_STARTER_ANNUAL
+        value: plan_UI9qoR5phWjjRg
+      - key: RAZORPAY_GROWTH_MONTHLY
+        value: plan_UI9qpHWUd4qTxJ
+      - key: RAZORPAY_GROWTH_ANNUAL
+        value: plan_UI9qqGMVqot6XL
+      - key: RAZORPAY_PROFESSIONAL_MONTHLY
+        value: plan_UI9qr25HDpQfJ8
+      - key: RAZORPAY_PROFESSIONAL_ANNUAL
+        value: plan_UI9qruzb4CsEYH
